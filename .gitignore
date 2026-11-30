@@ -1,0 +1,4 @@
+# Arquivos de variáveis com valores reais nunca entram no repositório.
+.env
+*.env
+!*.env.example
