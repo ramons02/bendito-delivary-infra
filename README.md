@@ -2,7 +2,7 @@
 
 Configuração dos ambientes do sistema de controle de caixa da marmitaria delivery Bendito Fogão. Reúne as variáveis de ambiente que a API e o front-end precisam para rodar em cada ambiente.
 
-Este repositório ainda não tem conteúdo. Ele foi criado para receber a configuração quando o back-end e o front-end começarem a ser implementados.
+A lista completa das variáveis está em [`variaveis.md`](variaveis.md), e os modelos de cada ambiente estão em `env/`. A configuração de implantação entra quando a hospedagem for decidida.
 
 ## Ambientes
 
@@ -11,7 +11,7 @@ Este repositório ainda não tem conteúdo. Ele foi criado para receber a config
 | Homologação | `dev` | Validação do responsável antes de publicar |
 | Produção | `main` | Sistema em uso no dia a dia |
 
-## O que vai ficar aqui
+## O que fica aqui
 
 * Os nomes das variáveis de ambiente de cada parte do sistema, com a descrição do que cada uma faz.
 * Um modelo de arquivo de variáveis por ambiente, sem valores secretos.
