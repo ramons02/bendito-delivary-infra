@@ -16,6 +16,7 @@ A lista completa das variáveis está em [`variaveis.md`](variaveis.md), e os mo
 * Os nomes das variáveis de ambiente de cada parte do sistema, com a descrição do que cada uma faz.
 * Um modelo de arquivo de variáveis por ambiente, sem valores secretos.
 * A configuração de implantação de cada ambiente.
+* A preparação do computador do balcão: impressora de cupom Epson TM-T88V e atalhos do Chrome para imprimir com um clique, em `balcao/`.
 
 ## Segredos
 
