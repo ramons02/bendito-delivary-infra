@@ -22,6 +22,27 @@ Cada ambiente tem o seu próprio banco, as suas próprias senhas e os seus próp
 | `CORS_ORIGENS` | sim | não | Endereços do front-end autorizados a chamar a API, separados por vírgula. |
 | `TZ` | não | não | Fuso horário do servidor. Padrão `America/Sao_Paulo`, que define a virada do dia no relatório. |
 
+## Autenticação do administrador (API)
+
+Forma de autenticação confirmada pelo responsável em 02/12/2026: sessão guardada no servidor, cookie `bf_sessao` HttpOnly e um único administrador, sem cadastro de usuários. A API não inicia quando `ADMIN_USUARIO` ou `ADMIN_SENHA_HASH` faltam ou estão fora da regra, e o log diz qual variável falta, sem mostrar o valor.
+
+| Variável | Obrigatória | Secreta | Descrição |
+|---|---|---|---|
+| `ADMIN_USUARIO` | sim | não | Usuário do administrador, de 1 a 60 caracteres. A API o guarda aparado e em minúsculas. |
+| `ADMIN_SENHA_HASH` | sim | sim | Resumo BCrypt da senha do administrador, com 60 caracteres e começando por `$2a$`, `$2b$` ou `$2y$`. Nunca a senha em texto aberto. |
+| `SESSAO_HORAS` | não | não | Duração da sessão desde a entrada, sem renovar. Inteiro de 1 a 24. Padrão 8. |
+| `LOGIN_MAX_TENTATIVAS` | não | não | Tentativas erradas seguidas antes do bloqueio. Inteiro de 1 a 20. Padrão 5. |
+| `LOGIN_BLOQUEIO_SEGUNDOS` | não | não | Tempo do bloqueio do login. Inteiro de 1 a 3600. Padrão 30. |
+| `SESSAO_COOKIE_SEGURO` | não | não | Marca o cookie da sessão como `Secure`. Padrão `true`. Vale `false` só no desenvolvimento local em `http`; homologação e produção usam o padrão. |
+
+O resumo da senha é gerado fora do repositório, na máquina de quem configura o ambiente, com custo 12:
+
+```
+htpasswd -bnBC 12 "" 'a-senha-escolhida' | tr -d ':\n'
+```
+
+O comando acima deixa a senha no histórico do terminal. Para evitar isso, rode `htpasswd -nBC 12 ""`, digite a senha quando pedida e retire o `:` do começo da saída. Cada ambiente tem a sua própria senha.
+
 ## App (front-end)
 
 | Variável | Obrigatória | Secreta | Descrição |
@@ -53,5 +74,4 @@ Os valores de `POSTGRES_DB`, `POSTGRES_USER` e `POSTGRES_PASSWORD` devem ser os 
 
 Dependem de decisões do responsável do projeto, previstas no Artigo VI da constituição:
 
-* **Autenticação.** Quando a forma de autenticação for escolhida, entram aqui as variáveis de chave de sessão, a duração da sessão, hoje 8 horas no protótipo, e o limite de tentativas de acesso, hoje 5 tentativas com bloqueio de 30 segundos.
 * **Hospedagem.** Variáveis específicas do provedor escolhido.
