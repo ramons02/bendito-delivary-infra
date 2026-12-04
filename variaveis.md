@@ -24,12 +24,13 @@ Cada ambiente tem o seu próprio banco, as suas próprias senhas e os seus próp
 
 ## Autenticação do administrador (API)
 
-Forma de autenticação confirmada pelo responsável em 02/12/2026: sessão guardada no servidor, cookie `bf_sessao` HttpOnly e um único administrador, sem cadastro de usuários. A API não inicia quando `ADMIN_USUARIO` ou `ADMIN_SENHA_HASH` faltam ou estão fora da regra, e o log diz qual variável falta, sem mostrar o valor.
+Forma de autenticação confirmada pelo responsável em 02/12/2026: sessão guardada no servidor, cookie `bf_sessao` HttpOnly e um único perfil de administrador, sem cadastro de usuários pela tela. Desde 04/12/2026 pode haver mais de uma conta de administrador, todas com o mesmo acesso. A API não inicia quando `ADMIN_USUARIO` ou `ADMIN_SENHA_HASH` faltam ou estão fora da regra, e o log diz qual variável falta, sem mostrar o valor.
 
 | Variável | Obrigatória | Secreta | Descrição |
 |---|---|---|---|
 | `ADMIN_USUARIO` | sim | não | Usuário do administrador, de 1 a 60 caracteres. A API o guarda aparado e em minúsculas. |
 | `ADMIN_SENHA_HASH` | sim | sim | Resumo BCrypt da senha do administrador, com 60 caracteres e começando por `$2a$`, `$2b$` ou `$2y$`. Nunca a senha em texto aberto. |
+| `ADMIN_CONTAS_EXTRAS` | não | sim | Outras contas de administrador, além da principal: até 10, no formato `usuario:resumo` separadas por `;`, por exemplo `maria:$2b$12$...;joao:$2b$12$...`. Cada usuário segue a regra de `ADMIN_USUARIO` e cada resumo a de `ADMIN_SENHA_HASH`. Usuário repetido ou conta fora da regra impedem a subida. |
 | `SESSAO_HORAS` | não | não | Duração da sessão desde a entrada, sem renovar. Inteiro de 1 a 24. Padrão 8. |
 | `LOGIN_MAX_TENTATIVAS` | não | não | Tentativas erradas seguidas antes do bloqueio. Inteiro de 1 a 20. Padrão 5. |
 | `LOGIN_BLOQUEIO_SEGUNDOS` | não | não | Tempo do bloqueio do login. Inteiro de 1 a 3600. Padrão 30. |
