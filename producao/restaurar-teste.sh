@@ -8,7 +8,8 @@
 #       restaurar-teste.sh --arquivo-local <cópia.dump> <conferência esperada>
 #           sem cifra e sem chave, no ensaio da troca na VPS (cópia da homologação).
 #
-# Sobe o contêiner bendito-restauro-teste numa rede própria internal, restaura, roda conferir-contagens.sql e compara
+# Sobe o contêiner bendito-restauro-teste numa rede própria internal, com os limites de memória e de processador do
+# bendito-banco (512 MB e 0,5 CPU), restaura, roda conferir-contagens.sql e compara
 # com a conferência que veio junto da cópia. Remove o contêiner, a rede, a chave e os arquivos decifrados em qualquer
 # saída.
 #
@@ -82,7 +83,8 @@ fi
 docker rm -f "$NOME" > /dev/null 2>&1 || true
 docker network rm "$NOME" > /dev/null 2>&1 || true
 docker network create --internal "$NOME" > /dev/null
-docker run -d --name "$NOME" --network "$NOME" \
+# Limites iguais aos do bendito-banco no compose.yaml: o ensaio roda na VPS ao lado dos outros sistemas.
+docker run -d --name "$NOME" --network "$NOME" --memory 512m --cpus 0.5 \
   -e POSTGRES_USER=bendito -e POSTGRES_DB=bendito_fogao -e POSTGRES_HOST_AUTH_METHOD=trust \
   "$IMAGEM" > /dev/null
 
