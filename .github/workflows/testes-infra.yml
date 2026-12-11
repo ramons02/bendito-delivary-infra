@@ -1,0 +1,28 @@
+# Testes dos roteiros da produção (spec 025): shellcheck e producao/testes/rodar-testes.sh.
+name: Testes da infra
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  roteiros:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Análise dos roteiros com shellcheck
+        run: |
+          shopt -s globstar
+          shellcheck --version
+          shellcheck -x producao/*.sh producao/testes/**/*.sh
+
+      - name: Testes dos roteiros
+        # O testar-conferencia.sh usa o Docker do executor, com postgres:17.
+        run: bash producao/testes/rodar-testes.sh
