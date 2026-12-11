@@ -76,6 +76,7 @@ O `publicar.sh` confere o outro sistema, baixa a imagem, faz a cópia local de a
 | `2` | `Informe a imagem pelo resumo sha256.` | Nada feito |
 | `3` | `O outro sistema não respondeu. Nada foi feito.` | Nada feito |
 | `4` | `A versão nova não respondeu. A anterior voltou.` | Versão anterior no ar; migrations novas, se houver, continuam aplicadas. Na primeira publicação, sem anterior, a API fica parada |
+| `4` | `A versão nova não respondeu. Não há versão anterior: a API ficou parada.` | Sem versão anterior para voltar (primeira publicação, ou a mesma imagem repetida sem anterior): a API fica parada até a próxima publicação verde |
 | `5` | `O outro sistema parou de responder. A anterior voltou.` | Versão anterior no ar |
 | `6` | `A cópia antes da publicação falhou. Nada foi trocado.` | Versão anterior, nada trocado |
 
@@ -113,7 +114,23 @@ Pede a chave privada `age` sem eco, sobe um PostgreSQL 17 descartável (`bendito
 
 ## Troca de domingo
 
-A troca da homologação para a produção, com os portões, a janela, a volta e o registro, está no [roteiro da troca](roteiro-da-troca.md). Roteiros usados nela: `copiar-homologacao.sh` (máquina do responsável, sessão só de leitura) e `restaurar-producao.sh` (VPS; `--esvaziar` é a volta).
+A troca da homologação para a produção, com os portões, a janela, a volta e o registro, está no [roteiro da troca](roteiro-da-troca.md). Desde 11/12/2026 (decisão do responsável), a produção começa do zero e a troca leva da homologação só o cardápio, pelo `levar-cardapio.sh`, rodado na máquina do responsável:
+
+```bash
+producao/levar-cardapio.sh
+```
+
+Ele pede o usuário e a senha (a senha sem eco) da homologação e da produção, lê os itens pela API das duas, cria na produção o que falta, ajusta o preço e acerta a situação (ativo ou inativo), confere e encerra as duas sessões. Pode ser rodado de novo: grava só as diferenças. Não apaga nem inativa item que exista só na produção. Na homologação, a única escrita é a sessão do login. Endereços: `BENDITO_HOMOLOGACAO` e `BENDITO_PRODUCAO` (padrão, as duas telas).
+
+| Código | Saída |
+|---|---|
+| `0` | `Cardápio conferido: N itens iguais.` |
+| `1` | Falha de rede ou resposta inesperada, com a etapa (o que já foi gravado fica) |
+| `2` | `Uso: levar-cardapio.sh` |
+| `3` | `A entrada na homologação foi recusada.` ou `A entrada na produção foi recusada.` (nada gravado) |
+| `4` | `O cardápio ficou diferente:` e as linhas que diferem |
+
+`copiar-homologacao.sh` e `restaurar-producao.sh` saíram da troca e ficam guardados, com os testes. O `restaurar-producao.sh --esvaziar` continua sendo a forma de esvaziar a produção por decisão do responsável; com o banco vazio, a API só sobe com as contas iniciais no `.env` (`gravar-env.sh`).
 
 ## Testes
 
