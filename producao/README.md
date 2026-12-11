@@ -124,4 +124,4 @@ A troca da homologação para a produção, com os portões, a janela, a volta e
 
 ## Testes
 
-`producao/testes/rodar-testes.sh` roda todos os testes dos roteiros, com comandos falsos (`producao/testes/apoio/falsos.sh`) e, no `testar-conferencia.sh`, um PostgreSQL 17 de verdade em contêiner. A esteira `.github/workflows/testes-infra.yml` roda o `shellcheck` e os testes em todo pedido de merge para a `dev` e a `main`. Para rodar o teste da conferência com outra imagem local, use `BENDITO_TESTE_IMAGEM_POSTGRES`.
+`producao/testes/rodar-testes.sh` roda todos os testes dos roteiros, desta pasta e de [`vps/`](../vps/README.md), com comandos falsos (`producao/testes/apoio/falsos.sh`) e, no `testar-conferencia.sh`, um PostgreSQL 17 de verdade em contêiner. A esteira `.github/workflows/testes-infra.yml` roda o `shellcheck` e os testes em todo pedido de merge para a `dev` e a `main`. Para rodar o teste da conferência com outra imagem local, use `BENDITO_TESTE_IMAGEM_POSTGRES`.

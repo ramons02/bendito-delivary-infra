@@ -1,4 +1,4 @@
-# Testes dos roteiros da produção (spec 025): shellcheck e producao/testes/rodar-testes.sh.
+# Testes dos roteiros da produção e da pasta vps/ (spec 025): shellcheck e producao/testes/rodar-testes.sh.
 name: Testes da infra
 
 on:
@@ -21,7 +21,7 @@ jobs:
         run: |
           shopt -s globstar
           shellcheck --version
-          shellcheck -x producao/*.sh producao/testes/**/*.sh
+          shellcheck -x producao/*.sh producao/testes/**/*.sh vps/*.sh vps/testes/*.sh
 
       - name: Testes dos roteiros
         # O testar-conferencia.sh usa o Docker do executor, com postgres:17.
