@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Teste da composição bendito-prod (spec 025, T023). Lê compose.yaml como texto e, quando o docker real existe, confere
 # com "docker compose config".
+# shellcheck disable=SC2016  # $ literais de propósito
 set -uo pipefail
 AQUI=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=producao/testes/apoio/falsos.sh
