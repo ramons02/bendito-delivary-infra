@@ -34,7 +34,7 @@ Dê dois cliques em `caixa-bendito-fogao.bat` (ou crie um atalho dele na área d
 
 Para a impressão direta funcionar, feche antes qualquer outra janela aberta por esses dois arquivos.
 
-Os dois arquivos abrem o endereço da homologação. Quando houver o endereço de produção, troque a linha `set ENDERECO=` dos dois.
+Os dois arquivos abrem a produção, `https://bendito-fogao.vercel.app`, desde a troca de domingo (spec 025, passo 8 do roteiro da troca). Antes disso abriam a homologação, `https://bendito-fogao-homolog.vercel.app`. Como o endereço mudou, o Chrome trata a produção como um endereço novo: na primeira vez depois da troca, abra `configurar-impressao.bat` e confirme a impressora padrão antes de usar `caixa-bendito-fogao.bat`. Retire também os favoritos da homologação do computador do balcão.
 
 ## Pelo celular
 
