@@ -39,6 +39,7 @@ api_fora() { falso_regra curl '*/api/v1/marca' 0 500; }
 outro_ok() { falso_regra curl '*outro*' 0 200; }
 roda() { bash "$S" "$@" > "$tmp/saida" 2>&1; RC=$?; }
 saida_tem() { grep -qF -- "$1" "$tmp/saida"; }
+saida_nao_tem() { ! grep -qF -- "$1" "$tmp/saida"; }
 atual() { grep '^IMAGEM_ATUAL=' "$P/imagem.env" | cut -d= -f2-; }
 anterior() { grep '^IMAGEM_ANTERIOR=' "$P/imagem.env" | cut -d= -f2-; }
 
@@ -143,6 +144,18 @@ roda "$B"
 confere "primeira sem resposta: código 4" test "$RC" = 4
 confere "primeira sem resposta: API parada" registro_tem "stop bendito-api"
 confere "primeira sem resposta: IMAGEM_ATUAL vazia" test -z "$(atual)"
+confere "primeira sem resposta: mensagem" saida_tem "A versão nova não respondeu. Não há versão anterior: a API ficou parada."
+confere "primeira sem resposta: não diz que voltou" saida_nao_tem "A anterior voltou."
+
+# 9b. A mesma imagem de novo (job repetido), sem anterior, sem resposta: API parada, sem dizer que voltou.
+preparar "$B"
+api_fora
+outro_ok
+roda "$B"
+confere "repetida sem anterior: código 4" test "$RC" = 4
+confere "repetida sem anterior: API parada" registro_tem "stop bendito-api"
+confere "repetida sem anterior: mensagem" saida_tem "A versão nova não respondeu. Não há versão anterior: a API ficou parada."
+confere "repetida sem anterior: IMAGEM_ATUAL igual" test "$(atual)" = "$B"
 
 # 10. A mesma imagem de novo (job repetido) sem resposta: volta à anterior dela.
 preparar "$B" "$A"

@@ -92,9 +92,12 @@ printf 'IMAGEM_ATUAL=%s\nIMAGEM_ANTERIOR=%s\n' "$imagem" "$anterior" > "$IMAGEM_
 
 voltar() {  # <mensagem> <código>
   if [ -z "$alvo_volta" ]; then
-    # Primeira publicação, sem anterior: a API fica parada.
+    # Sem versão anterior (primeira publicação, ou a mesma imagem repetida sem anterior): a API fica parada, e a
+    # mensagem diz isso em vez de "A anterior voltou.".
     printf '%s\n' "$original" > "$IMAGEM_ENV"
     compor stop bendito-api > /dev/null 2>&1 || true
+    echo "${1% A anterior voltou.} Não há versão anterior: a API ficou parada." >&2
+    exit "$2"
   else
     if [ "$atual" != "$imagem" ]; then
       printf '%s\n' "$original" > "$IMAGEM_ENV"
