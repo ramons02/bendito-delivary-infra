@@ -2,7 +2,7 @@
 
 Configuração dos ambientes do sistema de controle de caixa da marmitaria delivery Bendito Fogão. Reúne as variáveis de ambiente que a API e o front-end precisam para rodar em cada ambiente.
 
-A lista completa das variáveis está em [`variaveis.md`](variaveis.md), e os modelos de cada ambiente estão em `env/`. A configuração de implantação da produção está em [`producao/`](producao/README.md).
+A lista completa das variáveis está em [`variaveis.md`](variaveis.md), e os modelos de cada ambiente estão em `env/`. A configuração de implantação da produção está em [`producao/`](producao/README.md). O roteiro único do responsável para pôr a produção no ar na VPS e fazer a troca de 27/12/2026, na ordem, está em [`vps/`](vps/README.md).
 
 ## Ambientes
 
@@ -16,6 +16,7 @@ A lista completa das variáveis está em [`variaveis.md`](variaveis.md), e os mo
 * Os nomes das variáveis de ambiente de cada parte do sistema, com a descrição do que cada uma faz.
 * Um modelo de arquivo de variáveis por ambiente, sem valores secretos.
 * A configuração de implantação da produção na VPS, com os roteiros de instalação, publicação, cópia, restauração e troca, em [`producao/`](producao/README.md).
+* O roteiro único da montagem da produção na VPS e da troca, com o estado de cada item, em [`vps/`](vps/README.md).
 * A preparação do computador do balcão: impressora de cupom Epson TM-T88V e atalhos do Chrome para imprimir com um clique, em `balcao/`.
 
 ## Segredos
