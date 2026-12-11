@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
 # Instala a produção do Bendito Fogão em /opt/bendito (spec 025, contrato da VPS). Rodado pelo responsável na VPS, como
 # administrador (sudo), a partir de uma cópia da main do bendito-delivary-infra:
-#   sudo producao/instalar.sh
+#   sudo producao/instalar.sh [--chave-publica <arquivo>]
 #
-# Copia a composição, os roteiros, a conferência, o modelo do .env e a chave pública age, com os donos e as permissões do
-# contrato. Cria conferencias.env e imagem.env só se não existirem. Nunca sobrescreve .env, conferencias.env nem
-# imagem.env, e nunca apaga as cópias locais.
+# Copia a composição, os roteiros, a conferência e o modelo do .env, com os donos e as permissões do contrato. Cria
+# conferencias.env e imagem.env só se não existirem. Nunca sobrescreve .env, conferencias.env nem imagem.env, e nunca
+# apaga as cópias locais.
+#
+# A chave pública age não fica no repositório (que é público): o responsável a gera no computador dele e a leva junto
+# (vps/README.md, item 3). Com --chave-publica, o arquivo é conferido (precisa começar com age1) e gravado em
+# copia/chave-publica.age.txt. Sem a opção, a que já está na VPS fica; se não houver nenhuma, só aparece um aviso.
+# Códigos: 0 instalado; 2 uso inválido ou chave recusada, sem instalar nada.
 #
 # Variáveis para os testes: BENDITO_RAIZ (padrão /opt/bendito) e BENDITO_DONO (padrão deploy; os donos só são trocados
 # quando o roteiro roda como root).
@@ -18,6 +23,29 @@ BIN="$RAIZ/bin"
 COPIA="$RAIZ/copia"
 LOCAIS="$RAIZ/copias-locais"
 ROTEIROS="comum.sh publicar.sh copia-seguranca.sh gravar-env.sh restaurar-producao.sh restaurar-teste.sh"
+USO="Uso: producao/instalar.sh [--chave-publica <arquivo>]"
+
+chave=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --chave-publica)
+      if [ -z "${2:-}" ]; then echo "$USO" >&2; exit 2; fi
+      chave=$2
+      shift 2
+      ;;
+    *) echo "$USO" >&2; exit 2 ;;
+  esac
+done
+if [ -n "$chave" ]; then
+  if [ ! -f "$chave" ]; then
+    echo "Não achei o arquivo da chave pública: $chave. Nada foi instalado." >&2
+    exit 2
+  fi
+  if grep -q 'AGE-SECRET-KEY' "$chave" || [ "$(grep -c . "$chave")" != 1 ] || ! grep -qE '^age1[0-9a-z]+$' "$chave"; then
+    echo "A chave pública precisa ser uma única linha começando com age1 (de age-keygen -y). Nada foi instalado." >&2
+    exit 2
+  fi
+fi
 
 e_root() { [ "$(id -u)" = 0 ]; }
 dono() {  # <dono> <arquivo ou pasta>
@@ -48,11 +76,13 @@ done
 install -m 644 "$AQUI/conferir-contagens.sql" "$BIN/conferir-contagens.sql"
 dono root "$BIN/conferir-contagens.sql"
 
-if [ -f "$AQUI/chave-publica.age.txt" ]; then
-  install -m 644 "$AQUI/chave-publica.age.txt" "$COPIA/chave-publica.age.txt"
+if [ -n "$chave" ]; then
+  install -m 644 "$chave" "$COPIA/chave-publica.age.txt"
   dono root "$COPIA/chave-publica.age.txt"
+elif [ -f "$COPIA/chave-publica.age.txt" ]; then
+  preservados+=("copia/chave-publica.age.txt")
 else
-  echo "Aviso: falta producao/chave-publica.age.txt. A cópia de segurança só funciona depois dela." >&2
+  echo "Aviso: falta a chave pública age (--chave-publica <arquivo>). A cópia de segurança só funciona depois dela." >&2
 fi
 
 if [ ! -e "$PROD/conferencias.env" ]; then

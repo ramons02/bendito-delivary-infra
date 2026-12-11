@@ -2,3 +2,7 @@
 .env
 *.env
 !*.env.example
+
+# Chaves, mesmo as públicas, não entram neste repositório (público): ficam só no computador do responsável.
+producao/chave-publica.age.txt
+vps/authorized_keys.bendito
