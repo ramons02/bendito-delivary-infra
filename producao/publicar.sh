@@ -9,6 +9,10 @@
 # 4 a versão nova não respondeu e a anterior voltou; 5 o outro sistema parou e a anterior voltou; 6 a cópia antes da
 # publicação falhou, nada trocado.
 #
+# Depois de uma publicação bem-sucedida, remove só as imagens do repositório ghcr.io/ramons02/bendito-delivary-api que
+# não sejam a IMAGEM_ATUAL nem a IMAGEM_ANTERIOR. Nunca limpa imagens de outros sistemas (Constituição do Infra_vps
+# v3.8, seção 1.1) e uma falha nessa limpeza não muda o código de saída.
+#
 # Variáveis para os testes: as do comum.sh e BENDITO_COPIA_SEGURANCA (o roteiro da cópia local).
 set -euo pipefail
 AQUI=$(cd "$(dirname "$0")" && pwd)
@@ -16,6 +20,7 @@ AQUI=$(cd "$(dirname "$0")" && pwd)
 . "$AQUI/comum.sh"
 COPIA_SEGURANCA=${BENDITO_COPIA_SEGURANCA:-$AQUI/copia-seguranca.sh}
 IMAGEM_ENV="$PROD/imagem.env"
+REPOSITORIO=ghcr.io/ramons02/bendito-delivary-api
 FORMATO='^ghcr\.io/ramons02/bendito-delivary-api@sha256:[0-9a-f]{64}$'
 
 recusar() {
@@ -117,3 +122,24 @@ if ! outro_sistema_responde; then
 fi
 
 echo "Publicado: $resumo (commit $commit)."
+
+# 8. Limpa as imagens antigas da API: só as do próprio repositório, guardando a atual e a anterior. A remoção é por
+# resumo e sem forçar, então uma imagem em uso por algum contêiner fica onde está.
+limpar_imagens_antigas() {
+  local manter_atual manter_anterior lista referencia
+  manter_atual=$(ler_variavel "$IMAGEM_ENV" IMAGEM_ATUAL)
+  manter_anterior=$(ler_variavel "$IMAGEM_ENV" IMAGEM_ANTERIOR)
+  [ -n "$manter_atual" ] || return 1
+  lista=$(docker image ls --digests --format '{{.Repository}}@{{.Digest}}' "$REPOSITORIO") || return 1
+  while IFS= read -r referencia; do
+    [[ "$referencia" =~ $FORMATO ]] || continue
+    [ "$referencia" = "$manter_atual" ] && continue
+    [ "$referencia" = "$manter_anterior" ] && continue
+    docker image rm "$referencia" > /dev/null 2>&1 || echo "Imagem antiga não removida: $referencia." >&2
+  done < <(printf '%s\n' "$lista" | sort -u)
+  return 0
+}
+if ! limpar_imagens_antigas; then
+  echo "A limpeza das imagens antigas falhou. A publicação vale." >&2
+fi
+exit 0

@@ -24,10 +24,11 @@ O navegador fala só com o domínio do Vercel; o cookie `bf_sessao` (`SameSite=S
 | `bendito-delivary-api` | O fluxo `publicar-producao.yml`, que testa, publica a imagem no `ghcr.io` e chama o `publicar.sh` |
 | `bendito-delivary-app` | O fluxo `publicar-producao.yml` da tela e o `scripts/publicar-tela.js` de reserva |
 
-Para a esteira do `Infra_vps`, o bloco do Caddy é este (o redirecionamento de `http` para `https` é o padrão do Caddy):
+Para a esteira do `Infra_vps`, o bloco do Caddy é este, igual ao do `plataforma/proxy/Caddyfile` de lá (o redirecionamento de `http` para `https` é o padrão do Caddy; o trecho `seguranca`, definido no topo daquele Caddyfile, acrescenta `Strict-Transport-Security` e `X-Content-Type-Options` e tira o cabeçalho `Server`):
 
 ```
 91-90-80-167.sslip.io {
+    import seguranca
     reverse_proxy bendito-api:8080
 }
 ```
