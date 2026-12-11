@@ -13,6 +13,8 @@ P="$BENDITO_RAIZ/prod"
 IMG=ghcr.io/ramons02/bendito-delivary-api
 A="$IMG@sha256:$(printf 'a%.0s' $(seq 64))"
 B="$IMG@sha256:$(printf 'b%.0s' $(seq 64))"
+C="$IMG@sha256:$(printf 'c%.0s' $(seq 64))"
+D="$IMG@sha256:$(printf 'd%.0s' $(seq 64))"
 
 # Cópia local falsa: registra a chamada e sai com FALSO_COPIA_RC.
 cat > "$tmp/copia-falsa.sh" <<'EOF'
@@ -164,7 +166,56 @@ BENDITO_ESPERA_API=2 BENDITO_INTERVALO=1 roda "$B"
 confere "API responde na terceira tentativa: código 0" test "$RC" = 0
 confere "API conferida três vezes" test "$(grep -c 'api/v1/marca' "$FALSOS_REGISTRO")" = 3
 
-# 12. Nenhum comando recria ou esvazia o banco.
+# 12. Limpeza das imagens antigas depois do sucesso: só as do repositório da API, fora a atual e a anterior.
+preparar "$C"
+api_ok
+outro_ok
+falso_regra docker '*image ls*' 0 "$A\n$B\n$C\n$D\n$IMG@<none>\n$C\n"
+roda "$B"
+confere "limpeza: código 0 (rc=$RC)" test "$RC" = 0
+confere "limpeza: lista só o repositório da API" registro_tem "docker image ls --digests --format {{.Repository}}@{{.Digest}} $IMG"
+confere "limpeza: depois da troca e das conferências" test "$(linha_de "image ls")" -gt "$(linha_de "up -d bendito-api")"
+confere "limpeza: remove a antiga A" registro_tem "docker image rm $A"
+confere "limpeza: remove a antiga D" registro_tem "docker image rm $D"
+confere "limpeza: guarda a atual B" registro_nao_tem "docker image rm $B"
+confere "limpeza: guarda a anterior C" registro_nao_tem "docker image rm $C"
+confere "limpeza: nada sem resumo removido" registro_nao_tem "<none>"
+confere "limpeza: duas remoções, sem forçar" test "$(grep -c '^docker image rm ' "$FALSOS_REGISTRO")" = 2 -a "$(grep -c 'rm -f\|--force' "$FALSOS_REGISTRO")" = 0
+
+# 13. Remoção que falha: aviso, publicação vale.
+preparar "$C"
+api_ok
+outro_ok
+falso_regra docker '*image ls*' 0 "$A\n$B\n$C\n"
+falso_regra docker 'image rm*' 1
+roda "$B"
+confere "remoção falha: código 0 (rc=$RC)" test "$RC" = 0
+confere "remoção falha: aviso" saida_tem "Imagem antiga não removida: $A."
+confere "remoção falha: Publicado" saida_tem "Publicado: sha256:"
+
+# 14. Listagem que falha: aviso, publicação vale.
+preparar "$C"
+api_ok
+outro_ok
+falso_regra docker '*image ls*' 1
+roda "$B"
+confere "listagem falha: código 0 (rc=$RC)" test "$RC" = 0
+confere "listagem falha: aviso" saida_tem "A limpeza das imagens antigas falhou. A publicação vale."
+confere "listagem falha: nada removido" registro_nao_tem "image rm"
+
+# 15. Publicação que volta à anterior não limpa imagens.
+preparar "$C" "$A"
+api_fora
+outro_ok
+falso_regra docker '*image ls*' 0 "$A\n$B\n$C\n"
+roda "$B"
+confere "sem sucesso: código 4" test "$RC" = 4
+confere "sem sucesso: nenhuma limpeza" registro_nao_tem "image ls"
+
+# 16. Nenhuma limpeza global do Docker.
+confere "sem prune no roteiro" bash -c "! grep -n 'prune' '$S'"
+
+# 17. Nenhum comando recria ou esvazia o banco.
 confere "nenhum comando sobre o banco no roteiro" bash -c "! grep -nE 'bendito-banco|DROP|down|volume|pg_restore|rm -' '$S' | grep -v '^[0-9]*:#'"
 
 terminar
