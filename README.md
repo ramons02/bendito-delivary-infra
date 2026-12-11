@@ -2,7 +2,7 @@
 
 Configuração dos ambientes do sistema de controle de caixa da marmitaria delivery Bendito Fogão. Reúne as variáveis de ambiente que a API e o front-end precisam para rodar em cada ambiente.
 
-A lista completa das variáveis está em [`variaveis.md`](variaveis.md), e os modelos de cada ambiente estão em `env/`. A configuração de implantação entra quando a hospedagem for decidida.
+A lista completa das variáveis está em [`variaveis.md`](variaveis.md), e os modelos de cada ambiente estão em `env/`. A configuração de implantação da produção está em [`producao/`](producao/README.md).
 
 ## Ambientes
 
@@ -15,7 +15,7 @@ A lista completa das variáveis está em [`variaveis.md`](variaveis.md), e os mo
 
 * Os nomes das variáveis de ambiente de cada parte do sistema, com a descrição do que cada uma faz.
 * Um modelo de arquivo de variáveis por ambiente, sem valores secretos.
-* A configuração de implantação de cada ambiente.
+* A configuração de implantação da produção na VPS, com os roteiros de instalação, publicação, cópia, restauração e troca, em [`producao/`](producao/README.md).
 * A preparação do computador do balcão: impressora de cupom Epson TM-T88V e atalhos do Chrome para imprimir com um clique, em `balcao/`.
 
 ## Segredos
@@ -36,7 +36,18 @@ Homologação definida pelo responsável em 04/12/2026, publicada sempre da bran
 * O front ainda não está ligado ao GitHub no Vercel: a publicação é feita pelo `vercel deploy --prod` a partir da `dev`, até o app do Vercel no GitHub ter acesso ao repositório.
 * No plano gratuito, a API dorme depois de alguns minutos sem uso e a primeira chamada pode levar perto de um minuto.
 * Os valores secretos (senha do banco e resumo da senha do administrador) ficam só nas variáveis do serviço no Render. A senha do administrador fica com o responsável, fora dos repositórios.
-* Produção ainda não tem hospedagem definida.
+
+Produção definida na spec 025, publicada sempre da branch `main`:
+
+| Parte | Onde | Endereço |
+|---|---|---|
+| Front-end | Vercel, projeto `bendito-fogao`, publicado pelo fluxo do `bendito-delivary-app` a cada envio para a `main` | https://bendito-fogao.vercel.app |
+| API | VPS Contabo, composição Docker `bendito-prod`, serviço `bendito-api`, atrás do Caddy; publicada pelo fluxo do `bendito-delivary-api` a cada envio para a `main` | https://91-90-80-167.sslip.io, só pelo repasse `/api` da tela |
+| Banco | VPS, serviço `bendito-banco`, PostgreSQL 17, volume `bendito_prod_banco` | só pela rede interna da composição |
+| Cópia de segurança | Manual, sob demanda, cifrada com `age` e baixada para a máquina do responsável, sem serviço pago; uma cópia local antes de cada publicação, 3 guardadas na VPS | fora da VPS |
+
+* Os roteiros, o guia e o roteiro da troca de domingo estão em [`producao/`](producao/README.md).
+* A promoção é sempre na ordem API e depois app.
 
 ## Fluxo de trabalho
 

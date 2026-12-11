@@ -1,0 +1,65 @@
+# Produção do Bendito Fogão na VPS: projeto Compose "bendito-prod" (spec 025, contrato da VPS).
+#
+# Forma única de chamar esta composição, usada por todos os roteiros (função compor do comum.sh):
+#   docker compose -p bendito-prod --env-file /opt/bendito/prod/imagem.env -f /opt/bendito/prod/compose.yaml <comando>
+# Assim IMAGEM_ATUAL vem do imagem.env e o .env com os segredos não é lido para interpolação: ele só entra nos
+# contêineres pelo env_file.
+#
+# Nenhum serviço publica porta. A API fala com o Caddy (administrado pelo Infra_vps) pela rede externa bendito_borda,
+# criada pelo responsável e ligada só ao Caddy e à API. O banco fica só na rede bendito_interna, sem saída.
+#
+# Sem publicação ainda (imagem.env com IMAGEM_ATUAL vazia), a imagem da API cai no nome reservado abaixo, que não existe:
+# serve só para a composição ser válida e o bendito-banco poder subir sozinho antes da primeira publicação.
+name: bendito-prod
+
+services:
+  bendito-api:
+    image: ${IMAGEM_ATUAL:-ghcr.io/ramons02/bendito-delivary-api:sem-publicacao}
+    container_name: bendito-api
+    env_file: .env
+    restart: unless-stopped
+    depends_on:
+      bendito-banco:
+        condition: service_healthy
+    networks:
+      - bendito_borda
+      - bendito_interna
+    mem_limit: 1g
+    cpus: 1.0
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  bendito-banco:
+    image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+    container_name: bendito-banco
+    env_file: .env
+    restart: unless-stopped
+    volumes:
+      - bendito_prod_banco:/var/lib/postgresql/data
+    networks:
+      - bendito_interna
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+    mem_limit: 512m
+    cpus: 0.5
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+networks:
+  bendito_borda:
+    name: bendito_borda
+    external: true
+  bendito_interna:
+    name: bendito_interna
+    internal: true
+
+volumes:
+  bendito_prod_banco:
+    name: bendito_prod_banco
