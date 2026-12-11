@@ -9,13 +9,15 @@ Esta pasta é autossuficiente: tudo o que o Bendito Fogão precisa na VPS está 
 | Arquivo | O que é | Onde roda |
 |---|---|---|
 | `conferir-outro-sistema.sh` | Confere a lista `CONFERIR_OUTRO_SISTEMA` (o outro sistema da VPS): cada endereço com 2xx ou 3xx em até 10 segundos. Fecha com `OUTRO SISTEMA OK` ou `OUTRO SISTEMA FORA: <n> endereço(s)` | Seu computador ou VPS |
-| `rede.sh` | Cria a rede `bendito_borda` e liga nela o contêiner `caddy`, sem recriá-lo; `--desfazer` volta | VPS |
+| `rede.sh` | Só confere: a rede externa `sites_hospedados` existe e o contêiner `caddy` está nela. Não cria nem liga nada; se faltar, pede o passo do item 2 | VPS |
 | `caddy/bendito.caddy` | O site `91-90-80-167.sslip.io`, com os cabeçalhos de segurança no próprio arquivo e o repasse para `bendito-api:8080` | Caddy comum |
-| `caddy.sh` | Grava o `bendito.caddy` em `/opt/caddy-sites/`, valida e recarrega o Caddy; se algo falhar, o arquivo anterior volta; `--desfazer` retira | VPS |
-| `authorized_keys.bendito` | A linha da chave `bendito-publicacao` para o `authorized_keys` da conta `deploy`, com `command=` fixo no `publicar.sh` e `restrict` | VPS |
+| `caddy.sh` | Grava o `bendito.caddy` em `/opt/caddy-sites/` e recarrega pelo roteiro do Infra_vps (`/opt/infra/bin/recarregar-caddy.sh`, primeiro `--so-conferir`, depois sem opção); se algo falhar, o arquivo anterior volta; `--desfazer` retira. Sem o roteiro, recusa | VPS |
+| `linha-authorized-keys.sh` | Gera, a partir do seu `~/bendito-publicacao.pub`, a linha da chave `bendito-publicacao` para o `authorized_keys` da conta `deploy`, com `command=` fixo no `publicar.sh` e `restrict`. Recusa o que não for chave pública `ssh-ed25519` | Seu computador |
 | `provas.sh` | Provas só de leitura: `--na-vps` (isolamento e recursos) e `--de-fora <nome> [<endereço>...]` (redirecionamento, certificado e portas). Fecha com `PROVAS OK` ou `PROVAS COM ERRO: <n>` | VPS ou seu computador |
 
 Os testes deles estão em `vps/testes/` e rodam com `producao/testes/rodar-testes.sh`, no CI "Testes da infra".
+
+**Nenhuma chave fica neste repositório, que é público, nem as públicas.** A chave pública `age` e a linha do `authorized_keys` são geradas no seu computador, a partir das chaves que só você tem, e levadas para a VPS junto com a cópia da infra (item 3).
 
 ## Regras de todos os itens
 
@@ -27,22 +29,53 @@ Os testes deles estão em `vps/testes/` e rodam com `producao/testes/rodar-teste
 
 ## 1. Chaves (T048 e T051)
 
-**Situação: JÁ FEITO.** Os dois pares estão na sua máquina: `~/bendito-copia.key` (`age`, cuja pública já está em `producao/chave-publica.age.txt`) e `~/bendito-publicacao` com `~/bendito-publicacao.pub` (SSH ed25519, sem senha).
+**Situação: JÁ FEITO.** Os dois pares estão na sua máquina: `~/bendito-copia.key` (`age`) e `~/bendito-publicacao` com `~/bendito-publicacao.pub` (SSH ed25519, sem senha). As públicas saem delas na hora, no item 3; nenhuma fica no repositório.
 
 * **Onde:** seu computador.
 * **Falta:** guardar as duas privadas no cofre, na pasta do Bendito Fogão, junto da senha do banco da produção, da senha da conta inicial e do resumo BCrypt dela (todos diferentes dos da homologação). Use a forma de inserir do seu cofre que lê do arquivo, sem mostrar o conteúdo.
 * **Esperado:** o cofre lista as entradas pelo nome. Confira pela impressão digital, sem abrir a privada:
 
   ```bash
-  ssh-keygen -lf ~/bendito-publicacao.pub    # SHA256:ndPYTBYgZlAtJXhjN0sFMPFAguPVO5jm3UBYzePLQsQ bendito-publicacao
+  ssh-keygen -lf ~/bendito-publicacao.pub    # SHA256:<impressão digital> bendito-publicacao: anote, ela volta no 6.1
   ```
 
 * **Não apague ainda:** `~/bendito-publicacao` sai da máquina só no item 6.5, depois de cadastrada no GitHub (item 7.2). A `~/bendito-copia.key` pode sair com `shred -u ~/bendito-copia.key` quando você tiver conferido que o cofre a devolve inteira; o `restaurar-teste.sh` a pede sem eco, colada do cofre.
-* **Volta:** se uma privada vazar, gere um par novo e refaça os itens que usam a pública: a `age` vai para `producao/chave-publica.age.txt` por pedido de merge; a SSH vai para `vps/authorized_keys.bendito` por pedido de merge e volta ao item 6.
+* **Volta:** se uma privada vazar, gere um par novo e refaça os itens que usam a pública: a `age` volta pelo item 3 e pelo `instalar.sh --chave-publica` do item 5; a SSH volta pelo item 3 e pelo item 6. Nada muda no repositório.
 
-## 2. Dependência externa
+## 2. Dependência externa: Caddy comum preparado pelo Infra_vps (!156)
 
-O Caddy comum da VPS precisa importar `/opt/caddy-sites/*.caddy` (mudança genérica feita uma vez no repositório da VPS).
+Vem antes de tudo o que é do Bendito na VPS. É do repositório `Infra_vps`, pela esteira de lá (pedido de merge !156, spec 010 e decisão D4): o Caddy comum passa a importar `/etc/caddy/sites/*.caddy`, montada só leitura de `/opt/caddy-sites/`, ganha o roteiro `/opt/infra/bin/recarregar-caddy.sh` e entra na rede externa genérica `sites_hospedados`. Cada sistema hospedado liga a essa rede só a API dele, nunca o banco. Este repositório não muda nada disso: só confere (`vps/rede.sh`) e usa (`vps/caddy.sh`).
+
+* **Onde:** VPS, com o !156 mesclado e levado para `/opt/infra` pela esteira do Infra_vps. Outro sistema conferido antes e depois de cada subpasso.
+
+**2.1. Pasta dos sites**, do `root`, antes de recriar o Caddy (senão a montagem falha):
+
+```bash
+sudo install -d -m 755 -o root -g root /opt/caddy-sites
+sudo stat -c '%a %U %G %n' /opt/caddy-sites                # 755 root root /opt/caddy-sites
+```
+
+**2.2. Rede `sites_hospedados`**, criada uma vez, antes de recriar o Caddy (senão o `up` falha com `network sites_hospedados not found` e o Caddy antigo segue no ar):
+
+```bash
+sudo docker network inspect sites_hospedados > /dev/null 2>&1 || sudo docker network create sites_hospedados
+```
+
+**2.3. Recriar o Caddy, numa janela calma.** Recriar derruba os sites do outro sistema por alguns segundos: escolha um horário sem uso e confira o outro sistema logo antes.
+
+```bash
+sudo docker compose -p proxy -f /opt/infra/proxy/compose.yaml up -d caddy
+```
+
+**2.4. Conferir:**
+
+```bash
+sudo docker inspect caddy --format '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}'   # inclui sites_hospedados
+sudo /opt/infra/bin/recarregar-caddy.sh --so-conferir      # pasta conferida: 0 arquivo(s) .caddy; conferido e validado
+vps/conferir-outro-sistema.sh                              # OUTRO SISTEMA OK
+```
+
+* **Volta:** é a do !156, na esteira do Infra_vps (voltar o `compose.yaml` e o `Caddyfile` do proxy e recriar o Caddy na mesma janela). A rede e a pasta vazias não atrapalham nada.
 
 O SSH da VPS fica como está (decisão D1): nada a mudar para os executores do GitHub Actions alcançarem a conta `deploy`.
 
@@ -68,38 +101,50 @@ O SSH da VPS fica como está (decisão D1): nada a mudar para os executores do G
   ssh <conta>@<endereço da VPS> 'ls ~/bendito-infra/producao/instalar.sh ~/bendito-infra/vps/rede.sh'
   ```
 
-* **Esperado:** "Testes da infra" verde, pedido mesclado e os dois arquivos listados na VPS. Toda mudança futura desta pasta ou de `producao/` chega à VPS pelo mesmo caminho.
+* **Chaves públicas, junto da cópia** (seu computador): o repositório não tem chave nenhuma. Gere as duas a partir das suas chaves e leve-as para dentro do `~/bendito-infra` da VPS. Repita este passo sempre que levar a `main` de novo, porque o `rm -rf ~/bendito-infra` acima as apaga.
+
+  ```bash
+  age-keygen -y ~/bendito-copia.key > /tmp/chave-publica.age.txt
+  <clone do bendito-delivary-infra>/vps/linha-authorized-keys.sh ~/bendito-publicacao.pub > /tmp/authorized_keys.bendito
+  scp /tmp/chave-publica.age.txt /tmp/authorized_keys.bendito <conta>@<endereço da VPS>:bendito-infra/
+  rm /tmp/chave-publica.age.txt /tmp/authorized_keys.bendito
+  ```
+
+  O `age-keygen -y` só lê a privada para imprimir a pública (`age1...`). O `linha-authorized-keys.sh` recusa a privada e qualquer chave que não seja `ssh-ed25519` pública.
+
+* **Esperado:** "Testes da infra" verde, pedido mesclado, os dois arquivos listados na VPS e, em `~/bendito-infra/`, `chave-publica.age.txt` (uma linha `age1...`) e `authorized_keys.bendito` (uma linha `command="/opt/bendito/bin/publicar.sh",restrict ssh-ed25519 ... bendito-publicacao`). Toda mudança futura desta pasta ou de `producao/` chega à VPS pelo mesmo caminho.
 * **Volta:** no GitHub, `gh pr revert <número> -R ramons02/bendito-delivary-infra` (ou o botão Revert) e mesclar a reversão; na VPS, `rm -rf ~/bendito-infra`.
 
 ## 4. Rede e site do Bendito no Caddy (T049)
 
-* **Onde:** VPS, em `~/bendito-infra`, e seu computador para o certificado. Outro sistema conferido antes e depois de cada subpasso.
+* **Onde:** VPS, em `~/bendito-infra`, e seu computador para o certificado. Só depois do item 2. Outro sistema conferido antes e depois de cada subpasso.
 
 **4.1. Linha de base**, só leitura, para comparar depois:
 
 ```bash
 free -m
 sudo docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.MemPerc}}\t{{.CPUPerc}}'
-sudo docker network ls --format '{{.Name}}'                # nenhuma bendito_*
+sudo docker network ls --format '{{.Name}}'                # sites_hospedados (do item 2) e nenhuma bendito_*
 sudo ssh-keygen -lf ~deploy/.ssh/authorized_keys           # as chaves que já existem; anote quantas são
 ```
 
-**4.2. Rede de borda:**
+**4.2. Conferir a rede `sites_hospedados`**, só leitura:
 
 ```bash
 cd ~/bendito-infra && sudo vps/rede.sh
 ```
 
-* **Esperado:** `Rede bendito_borda criada.`, `O caddy entrou na rede bendito_borda, sem recriar.`, `Rede: bridge internal=false` e `bendito_borda` na lista de redes do `caddy`. Sem queda: o contêiner segue o mesmo. Rodar de novo não muda nada.
-* **Volta:** `sudo vps/rede.sh --desfazer` (recusa se a `bendito-api` ainda estiver na rede).
+* **Esperado:** `A rede sites_hospedados existe e o caddy está nela.`, `Rede: bridge internal=false` e a lista de quem está na rede. Se a rede faltar ou o `caddy` não estiver nela, o roteiro sai com código 2 e diz `Falta o passo do Infra_vps`: volte ao item 2. Ele não cria rede nem liga contêiner: a rede é do Infra_vps, e o Bendito só liga a ela a `bendito-api`, pela composição.
+* **Por que só confere:** a rede é genérica (decisão D4) e o Caddy entra nela ao ser recriado pelo Infra_vps. Criar ou ligar daqui duplicaria um passo que é de lá. A conferência fica porque, sem a rede, o `docker compose up` da produção falha com uma mensagem menos clara.
+* **Volta:** nada a desfazer.
 
-**4.3. Site no Caddy**, depois da dependência do item 2:
+**4.3. Site no Caddy:**
 
 ```bash
 cd ~/bendito-infra && sudo vps/caddy.sh
 ```
 
-* **Esperado:** `Site do Bendito Fogão gravado em /opt/caddy-sites/bendito.caddy e Caddy recarregado.` Se o Caddy recusar a configuração, o roteiro devolve o arquivo anterior e o Caddy segue como estava (código 1); sem a pasta, nada é feito (código 2).
+* **Esperado:** `pasta conferida: 1 arquivo(s) .caddy`, `conferido e validado`, `Caddy recarregado` (do roteiro do Infra_vps) e `Site do Bendito Fogão gravado em /opt/caddy-sites/bendito.caddy e Caddy recarregado.` Se a conferência, a validação ou a recarga recusar, o roteiro devolve o arquivo anterior e o Caddy segue como estava (código 1). Sem `/opt/infra/bin/recarregar-caddy.sh` ou sem a pasta, nada é feito e a mensagem diz que o Caddy comum ainda não está preparado (código 2): volte ao item 2.
 * **Volta:** `sudo vps/caddy.sh --desfazer`.
 
 **4.4. Certificado**, do seu computador:
@@ -118,14 +163,14 @@ vps/provas.sh --de-fora 91-90-80-167.sslip.io
 * **Comandos**, na ordem (detalhes em [`producao/README.md`](../producao/README.md), "Montagem", passos 2 a 5):
 
   ```bash
-  cd ~/bendito-infra && sudo producao/instalar.sh
+  cd ~/bendito-infra && sudo producao/instalar.sh --chave-publica ~/bendito-infra/chave-publica.age.txt
   sudoedit /opt/bendito/prod/conferencias.env
   sudo /opt/bendito/bin/gravar-env.sh
   sudo docker compose -p bendito-prod --env-file /opt/bendito/prod/imagem.env -f /opt/bendito/prod/compose.yaml up -d bendito-banco
   ```
 
 * **Esperado:**
-  * `instalar.sh`: `Instalado. Arquivos preservados: <lista>.`
+  * `instalar.sh`: `Instalado. Arquivos preservados: <lista>.`, sem o aviso da chave pública. Ele recusa (código 2, nada instalado) um arquivo que não seja uma única linha começando com `age1`. Nas reinstalações, sem a opção, a chave que já está na VPS fica.
   * `conferencias.env`: `CONFERIR_API=https://91-90-80-167.sslip.io/api/v1/marca` e, em `CONFERIR_OUTRO_SISTEMA`, os endereços públicos do outro sistema da VPS (o modelo já traz a lista recomendada). Daqui em diante, `vps/conferir-outro-sistema.sh` na VPS lê esta lista.
   * `gravar-env.sh`: pede sem eco a senha do banco (duas vezes) e o resumo BCrypt da conta inicial, colados do cofre, e mostra `Gravado /opt/bendito/prod/.env (600) com: <nomes>.` O resumo sai de `htpasswd -nBC 12 ""`, digitando a senha quando pedida e tirando o `:` do começo (`variaveis.md`).
   * Banco: `bendito-banco` em pé (`sudo docker ps --filter name=bendito-banco`), sem porta publicada.
@@ -149,15 +194,15 @@ vps/provas.sh --de-fora 91-90-80-167.sslip.io
 
 * **Onde:** VPS (6.1 e a impressão digital do 6.2) e seu computador (o resto). Outro sistema conferido antes e depois. Mantenha uma sessão da VPS aberta enquanto mexe no `authorized_keys`.
 
-**6.1. A linha da chave** (`vps/authorized_keys.bendito`), na VPS:
+**6.1. A linha da chave** (`~/bendito-infra/authorized_keys.bendito`, gerada no item 3), na VPS:
 
 ```bash
 cd ~/bendito-infra
 sudo grep -c ' bendito-publicacao$' ~deploy/.ssh/authorized_keys                 # 0: ainda não está lá
 sudo cp -a ~deploy/.ssh/authorized_keys ~deploy/.ssh/authorized_keys.antes-bendito
-sudo tee -a ~deploy/.ssh/authorized_keys < vps/authorized_keys.bendito > /dev/null
+sudo tee -a ~deploy/.ssh/authorized_keys < ~/bendito-infra/authorized_keys.bendito > /dev/null
 sudo diff ~deploy/.ssh/authorized_keys.antes-bendito ~deploy/.ssh/authorized_keys  # só a linha nova
-sudo ssh-keygen -lf ~deploy/.ssh/authorized_keys      # uma chave a mais que no 4.1: SHA256:ndPYTBYgZlAtJXhjN0sFMPFAguPVO5jm3UBYzePLQsQ bendito-publicacao
+sudo ssh-keygen -lf ~deploy/.ssh/authorized_keys      # uma chave a mais que no 4.1, com a impressão digital anotada no item 1
 sudo stat -c '%a %U %G %n' ~deploy/.ssh/authorized_keys                            # 600 deploy deploy
 ```
 
@@ -194,7 +239,7 @@ ssh -t -i ~/bendito-publicacao -o IdentitiesOnly=yes deploy@91.90.80.167; echo "
 
 **6.5. Só DEPOIS do 7.2:** `shred -u ~/bendito-publicacao`. A privada fica só no cofre e no GitHub.
 
-* **Volta (item inteiro):** a do 6.1. Depois do 6.5, uma chave nova exige gerar outro par, trocar `vps/authorized_keys.bendito` por pedido de merge e refazer 6.1 a 6.5 e o segredo do item 7.2.
+* **Volta (item inteiro):** a do 6.1. Depois do 6.5, uma chave nova exige gerar outro par, gerar a linha de novo com `vps/linha-authorized-keys.sh` (item 3) e refazer 6.1 a 6.5 e o segredo do item 7.2.
 
 ## 7. GitHub: environment producao e segredos (T050, T053, T054 e T055)
 
@@ -297,7 +342,7 @@ gh secret list --env producao -R $R
   vps/conferir-outro-sistema.sh
   ```
 
-* **Esperado (`--na-vps`):** na `bendito_borda` só `caddy` e `bendito-api`; `bendito_interna` com `internal=true` e só `bendito-banco` e `bendito-api`; um contêiner descartável na borda não resolve pelo nome nenhum outro contêiner da VPS nem alcança o IP deles nas portas 80, 443, 5432 e 8080, e alcança o `caddy`; `bendito-api` com 1 GB e 1 CPU e `bendito-banco` com 512 MB e 0,5 CPU, sem portas publicadas; memória usada da VPS abaixo de 50%. Fecha com `PROVAS OK`.
+* **Esperado (`--na-vps`):** na `sites_hospedados`, o `caddy` e, do Bendito, só a `bendito-api`; o `bendito-banco` fora dela e só na `bendito_interna`, que tem `internal=true` e só `bendito-banco` e `bendito-api`; a API de outro sistema hospedado na mesma rede aparece como `aviso:`, porque a rede é comum por desenho (D4); um contêiner descartável na `sites_hospedados` não resolve pelo nome nenhum contêiner da VPS de fora dela nem o `bendito-banco`, não alcança o IP deles nas portas 80, 443, 5432 e 8080, e alcança o `caddy`; `bendito-api` com 1 GB e 1 CPU e `bendito-banco` com 512 MB e 0,5 CPU, sem portas publicadas; memória usada da VPS abaixo de 50%. Fecha com `PROVAS OK`.
 * **Esperado (`--de-fora`):** o mesmo do 4.4, agora com `200` em `https://91-90-80-167.sslip.io/api/v1/marca` e as portas conferidas também no IPv6. Fecha com `PROVAS OK`.
 * Em seguida, os cenários 2, 3, 4 e 6 do guia rápido.
 * **Volta:** estas provas só leem. Se uma falhar, pare e corrija a parte certa: rede e Caddy pelo item 4, composição por `producao/`.
@@ -349,4 +394,4 @@ gh secret list --env producao -R $R
 
 ## Retirar o Bendito da VPS
 
-Só por decisão do responsável e depois de uma cópia de segurança (item 11.1), na ordem: parar a composição (`sudo docker compose -p bendito-prod --env-file /opt/bendito/prod/imagem.env -f /opt/bendito/prod/compose.yaml down`, sem `-v`); a volta do 6.1; `sudo vps/caddy.sh --desfazer`; `sudo vps/rede.sh --desfazer`. Os dados (`/opt/bendito` e o volume `bendito_prod_banco`) ficam até uma decisão à parte.
+Só por decisão do responsável e depois de uma cópia de segurança (item 11.1), na ordem: parar a composição (`sudo docker compose -p bendito-prod --env-file /opt/bendito/prod/imagem.env -f /opt/bendito/prod/compose.yaml down`, sem `-v`); a volta do 6.1; `sudo vps/caddy.sh --desfazer`. A rede `sites_hospedados` e a pasta `/opt/caddy-sites` são do Infra_vps e ficam. Os dados (`/opt/bendito` e o volume `bendito_prod_banco`) ficam até uma decisão à parte.

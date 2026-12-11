@@ -1,31 +1,38 @@
 #!/usr/bin/env bash
 # Site do Bendito Fogão no Caddy comum da VPS (spec 025). Rodado pelo responsável na VPS, como administrador (sudo).
 #
-# Uso:  sudo vps/caddy.sh              grava vps/caddy/bendito.caddy em /opt/caddy-sites/bendito.caddy (644), valida a
-#                                      configuração do Caddy e recarrega, sem queda
-#       sudo vps/caddy.sh --desfazer   retira o arquivo, valida e recarrega
+# Uso:  sudo vps/caddy.sh              grava vps/caddy/bendito.caddy em /opt/caddy-sites/bendito.caddy (644) e recarrega o
+#                                      Caddy pelo roteiro do Infra_vps, sem queda
+#       sudo vps/caddy.sh --desfazer   retira o arquivo e recarrega pelo mesmo roteiro
 #
-# Depende de o Caddy comum importar /opt/caddy-sites/*.caddy. Se a validação ou a recarga falhar, o arquivo anterior volta
-# e o Caddy segue com a configuração que tinha.
+# Depende do Caddy comum preparado pelo Infra_vps: a pasta /opt/caddy-sites, importada pelo Caddy, e o roteiro
+# /opt/infra/bin/recarregar-caddy.sh. Sem os dois, nada é feito. Primeiro roda o roteiro com --so-conferir (confere os
+# arquivos da pasta e valida a configuração, sem recarregar) e só então o roteiro sem opção (confere de novo, valida e
+# recarrega). Se qualquer um recusar, o arquivo anterior volta e o Caddy segue com a configuração que tinha.
 #
-# Variáveis: BENDITO_CADDY_SITES (pasta na VPS, padrão /opt/caddy-sites), BENDITO_CADDY (contêiner, padrão caddy) e
-# BENDITO_CADDYFILE (dentro do contêiner, padrão /etc/caddy/Caddyfile).
-# Códigos: 0 feito; 1 validação ou recarga recusada, arquivo anterior de volta; 2 uso inválido ou falta a pasta.
+# Variáveis: BENDITO_CADDY_SITES (pasta na VPS, padrão /opt/caddy-sites) e BENDITO_RECARREGAR_CADDY (roteiro do
+# Infra_vps, padrão /opt/infra/bin/recarregar-caddy.sh).
+# Códigos: 0 feito; 1 conferência, validação ou recarga recusada, arquivo anterior de volta; 2 uso inválido ou Caddy comum
+# ainda não preparado.
 set -uo pipefail
 AQUI=$(cd "$(dirname "$0")" && pwd)
 SITES=${BENDITO_CADDY_SITES:-/opt/caddy-sites}
-CADDY=${BENDITO_CADDY:-caddy}
-CADDYFILE=${BENDITO_CADDYFILE:-/etc/caddy/Caddyfile}
+RECARREGAR=${BENDITO_RECARREGAR_CADDY:-/opt/infra/bin/recarregar-caddy.sh}
 ORIGEM="$AQUI/caddy/bendito.caddy"
 ALVO="$SITES/bendito.caddy"
+PREPARO="O Caddy comum ainda não está preparado para sites hospedados (item 2 do vps/README.md). Nada foi feito."
 
 case "${1:-}" in
   "") acao=instalar ;;
   --desfazer) acao=retirar ;;
   *) echo "Uso: vps/caddy.sh [--desfazer]" >&2; exit 2 ;;
 esac
+if [ ! -x "$RECARREGAR" ]; then
+  echo "Falta o roteiro $RECARREGAR. $PREPARO" >&2
+  exit 2
+fi
 if [ ! -d "$SITES" ]; then
-  echo "Falta a pasta $SITES: o Caddy comum ainda não importa os sites hospedados. Nada foi feito." >&2
+  echo "Falta a pasta $SITES. $PREPARO" >&2
   exit 2
 fi
 
@@ -47,12 +54,12 @@ else
   rm -f "$ALVO"
 fi
 
-if ! docker exec "$CADDY" caddy validate --config "$CADDYFILE" --adapter caddyfile; then
+if ! "$RECARREGAR" --so-conferir; then
   devolver
-  echo "Configuração recusada pelo Caddy. O arquivo anterior voltou e o Caddy segue como estava." >&2
+  echo "Configuração recusada na conferência do Caddy comum. O arquivo anterior voltou e o Caddy segue como estava." >&2
   exit 1
 fi
-if ! docker exec "$CADDY" caddy reload --config "$CADDYFILE" --adapter caddyfile; then
+if ! "$RECARREGAR"; then
   devolver
   echo "O Caddy não recarregou. O arquivo anterior voltou e o Caddy segue como estava." >&2
   exit 1
