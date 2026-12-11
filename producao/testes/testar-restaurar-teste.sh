@@ -38,6 +38,7 @@ confere "igual: mensagem" saida_tem "Restauração conferida: igual."
 confere "igual: tempo total" saida_tem "Tempo total:"
 confere "igual: rede própria internal" registro_tem "docker network create --internal $C"
 confere "igual: contêiner na rede própria" registro_tem "docker run -d --name $C --network $C"
+confere "igual: limites do bendito-banco (512 MB e 0,5 CPU)" registro_tem "docker run -d --name $C --network $C --memory 512m --cpus 0.5"
 confere "igual: decifra com a chave da pasta temporária" registro_tem "age -d -i $BENDITO_TMP/"
 confere "igual: a chave não vai em nenhum argumento" registro_nao_tem "AGE-SECRET-KEY"
 confere "igual: a chave não aparece na saída" bash -c "! grep -q AGE-SECRET-KEY '$tmp/saida'"
@@ -76,6 +77,7 @@ RC=$?
 confere "--arquivo-local: código 0" test "$RC" = 0
 confere "--arquivo-local: não pede chave" bash -c "! grep -q 'Chave privada' '$tmp/saida'"
 confere "--arquivo-local: não chama o age" registro_nao_tem "age "
+confere "--arquivo-local: limites de memória e de processador" registro_tem "--memory 512m --cpus 0.5"
 confere "--arquivo-local: limpeza" limpo
 
 # 6. Nunca toca o banco da produção.
