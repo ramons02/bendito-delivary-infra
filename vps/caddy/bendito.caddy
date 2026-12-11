@@ -1,0 +1,11 @@
+# Site do Bendito Fogão no Caddy comum da VPS (spec 025). Entregue pelo vps/caddy.sh em /opt/caddy-sites/bendito.caddy,
+# pasta que o Caddy comum importa. Autossuficiente: os cabeçalhos de segurança ficam aqui, sem depender de trecho
+# definido no Caddyfile comum. O redirecionamento de http para https é o padrão do Caddy (308).
+91-90-80-167.sslip.io {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+	reverse_proxy bendito-api:8080
+}

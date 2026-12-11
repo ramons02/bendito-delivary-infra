@@ -2,18 +2,27 @@
 
 Roteiro, na ordem, para colocar a produção do Bendito Fogão no ar na VPS e fazer a troca de domingo 27/12/2026 (spec 025, Fase 9, tarefas T048 a T067). Cada item diz onde roda, o comando, o resultado esperado e como voltar atrás. Marque o andamento em [`estado.md`](estado.md).
 
-Este roteiro só aponta para o que já está escrito em outro lugar:
+Esta pasta é autossuficiente: tudo o que o Bendito Fogão precisa na VPS está aqui ou em [`producao/`](../producao/README.md) (o guia da produção, os roteiros e o [roteiro da troca](../producao/roteiro-da-troca.md)). Os cenários citados são os do guia rápido da spec 025 (`bendito-delivary-documentacao/specs/025-publicar-a-producao/quickstart.md`).
 
-* O que é comum à VPS (rede, Caddy, SSH da conta `deploy`) é do `Infra_vps` e fica lá, no [runbook dos sistemas hospedados](https://gitlab.com/ramonsillvagit/infra/-/blob/main/docs/runbook-sistemas-hospedados.md). Aqui cada passo de lá aparece pelo número, com um resumo de uma linha.
-* O que é só do Bendito Fogão está em [`producao/`](../producao/README.md): o guia da produção, os roteiros e o [roteiro da troca](../producao/roteiro-da-troca.md).
-* Os cenários citados são os do guia rápido da spec 025 (`bendito-delivary-documentacao/specs/025-publicar-a-producao/quickstart.md`).
+## O que esta pasta entrega
+
+| Arquivo | O que é | Onde roda |
+|---|---|---|
+| `conferir-outro-sistema.sh` | Confere a lista `CONFERIR_OUTRO_SISTEMA` (o outro sistema da VPS): cada endereço com 2xx ou 3xx em até 10 segundos. Fecha com `OUTRO SISTEMA OK` ou `OUTRO SISTEMA FORA: <n> endereço(s)` | Seu computador ou VPS |
+| `rede.sh` | Cria a rede `bendito_borda` e liga nela o contêiner `caddy`, sem recriá-lo; `--desfazer` volta | VPS |
+| `caddy/bendito.caddy` | O site `91-90-80-167.sslip.io`, com os cabeçalhos de segurança no próprio arquivo e o repasse para `bendito-api:8080` | Caddy comum |
+| `caddy.sh` | Grava o `bendito.caddy` em `/opt/caddy-sites/`, valida e recarrega o Caddy; se algo falhar, o arquivo anterior volta; `--desfazer` retira | VPS |
+| `authorized_keys.bendito` | A linha da chave `bendito-publicacao` para o `authorized_keys` da conta `deploy`, com `command=` fixo no `publicar.sh` e `restrict` | VPS |
+| `provas.sh` | Provas só de leitura: `--na-vps` (isolamento e recursos) e `--de-fora <nome> [<endereço>...]` (redirecionamento, certificado e portas). Fecha com `PROVAS OK` ou `PROVAS COM ERRO: <n>` | VPS ou seu computador |
+
+Os testes deles estão em `vps/testes/` e rodam com `producao/testes/rodar-testes.sh`, no CI "Testes da infra".
 
 ## Regras de todos os itens
 
-* **FisioClinic antes e depois.** Antes e depois de todo passo que mexe na VPS, rode na sua máquina, no clone do `Infra_vps`, `scripts/conferir-fisioclinic.sh`. Antes: sem `FISIOCLINIC OK`, o passo não começa. Depois: sem `FISIOCLINIC OK`, rode a volta do passo na hora.
+* **Outro sistema antes e depois.** Antes e depois de todo passo que mexe na VPS, rode `vps/conferir-outro-sistema.sh` (no seu clone deste repositório ou em `~/bendito-infra` na VPS). Antes: sem `OUTRO SISTEMA OK`, o passo não começa. Depois: sem `OUTRO SISTEMA OK`, rode a volta do passo na hora.
 * **Um passo por vez**, conferindo a saída antes do próximo.
 * **Nada de segredo na tela**, no chat ou em arquivo do repositório: só nomes, modos, donos e impressões digitais. Os valores vêm do seu cofre, na pasta do Bendito Fogão.
-* **Conta da VPS.** Os comandos da VPS rodam na sua conta de administrador, com `sudo`. Ela e o endereço não ficam neste repositório: nos comandos aparecem como `<conta>@<endereço da VPS>`.
+* **Conta da VPS.** Os comandos da VPS rodam na sua conta de administrador, com `sudo`. Ela não fica neste repositório: nos comandos aparece como `<conta>@<endereço da VPS>`.
 * **Ordem da promoção.** Sempre a API primeiro e, só com o fluxo dela verde, o app. Cada promoção para a `main` da API ou do app publica a produção sozinha.
 
 ## 1. Chaves (T048 e T051)
@@ -29,38 +38,15 @@ Este roteiro só aponta para o que já está escrito em outro lugar:
   ```
 
 * **Não apague ainda:** `~/bendito-publicacao` sai da máquina só no item 6.5, depois de cadastrada no GitHub (item 7.2). A `~/bendito-copia.key` pode sair com `shred -u ~/bendito-copia.key` quando você tiver conferido que o cofre a devolve inteira; o `restaurar-teste.sh` a pede sem eco, colada do cofre.
-* **Volta:** se uma privada vazar, gere um par novo e refaça os itens que usam a pública: a `age` vai para `producao/chave-publica.age.txt` por pedido de merge; a SSH volta ao item 6.
+* **Volta:** se uma privada vazar, gere um par novo e refaça os itens que usam a pública: a `age` vai para `producao/chave-publica.age.txt` por pedido de merge; a SSH vai para `vps/authorized_keys.bendito` por pedido de merge e volta ao item 6.
 
-## 2. GitLab do Infra_vps: mesclar !154 e depois !155 (T049)
+## 2. Dependência externa
 
-* **Onde:** GitLab.
-* **Comando:** mesclar, nessa ordem, https://gitlab.com/ramonsillvagit/infra/-/merge_requests/154 e depois https://gitlab.com/ramonsillvagit/infra/-/merge_requests/155. Depois, no clone do `Infra_vps` na sua máquina:
+O Caddy comum da VPS precisa importar `/opt/caddy-sites/*.caddy` (mudança genérica feita uma vez no repositório da VPS).
 
-  ```bash
-  git switch main && git pull
-  ```
+O SSH da VPS fica como está (decisão D1): nada a mudar para os executores do GitHub Actions alcançarem a conta `deploy`.
 
-* **Decisão D1:** decidida. O SSH da VPS fica como está; nada a mudar no firewall para os executores do GitHub Actions.
-* **Esperado:** os dois pedidos mesclados, esteira verde, e `docs/runbook-sistemas-hospedados.md` e `scripts/conferir-fisioclinic.sh` na `main` local.
-* **Volta:** botão Revert de cada pedido no GitLab, na ordem inversa (!155 e depois !154). Nada foi feito na VPS ainda.
-
-## 3. Parte comum na VPS: passos 0 a 5 do runbook do Infra_vps (T049)
-
-* **Onde:** VPS (passos 0 a 4) e seu computador (passos 3 e 5). Os comandos e as voltas estão no runbook do `Infra_vps`; não são copiados aqui.
-* **Antes e depois de cada passo:** `scripts/conferir-fisioclinic.sh` com `FISIOCLINIC OK`.
-
-| Passo do runbook | O que faz | Esperado |
-|---|---|---|
-| 0 | Linha de base: memória, contêineres, redes e chaves do `deploy` | Nenhuma rede `bendito_*`; duas chaves no `deploy` |
-| 1 | Cria a rede `bendito_borda` | `bridge internal=false` |
-| 2 | Liga o Caddy à rede, sem recriar o contêiner | `bendito_borda` na lista de redes do `caddy`, sem queda |
-| 3 | Sincroniza a plataforma (`plataforma/sincronizar.sh`, primeiro com `--seco`) | Mudam só `proxy/Caddyfile` e `proxy/compose.yaml`; o bloco `sslip` aparece no `Caddyfile` da VPS |
-| 4 | Valida e recarrega o Caddy | `Valid configuration`; se o `validate` falhar, não recarregar |
-| 5 | Confere o endereço novo e o certificado do `sslip.io` | `308` para `https`; `502` em `https://91-90-80-167.sslip.io/` até a API existir, sem erro de certificado; emissor Let's Encrypt ou ZeroSSL |
-
-* **Volta:** a de cada passo, no runbook, na ordem inversa.
-
-## 4. Promover a infra do Bendito e levar a main para a VPS (T056)
+## 3. Promover a infra e levar a main para a VPS (T056)
 
 * **Onde:** GitHub, depois seu computador.
 * **Comando (GitHub):** com os pedidos de merge da infra mesclados na `dev` (o PR #11, dos atalhos do balcão, fica aberto até a janela):
@@ -79,15 +65,56 @@ Este roteiro só aponta para o que já está escrito em outro lugar:
   git -C <clone do bendito-delivary-infra> fetch origin
   git -C <clone do bendito-delivary-infra> archive --format=tar --prefix=bendito-infra/ origin/main \
     | ssh <conta>@<endereço da VPS> 'rm -rf ~/bendito-infra && tar -x -C ~'
-  ssh <conta>@<endereço da VPS> 'ls ~/bendito-infra/producao/instalar.sh'
+  ssh <conta>@<endereço da VPS> 'ls ~/bendito-infra/producao/instalar.sh ~/bendito-infra/vps/rede.sh'
   ```
 
-* **Esperado:** "Testes da infra" verde, pedido mesclado e `~/bendito-infra/producao/instalar.sh` na VPS.
+* **Esperado:** "Testes da infra" verde, pedido mesclado e os dois arquivos listados na VPS. Toda mudança futura desta pasta ou de `producao/` chega à VPS pelo mesmo caminho.
 * **Volta:** no GitHub, `gh pr revert <número> -R ramons02/bendito-delivary-infra` (ou o botão Revert) e mesclar a reversão; na VPS, `rm -rf ~/bendito-infra`.
 
-## 5. Espaço do Bendito na VPS: instalar, conferir, .env e banco (T057, passos 6 e 9 do runbook)
+## 4. Rede e site do Bendito no Caddy (T049)
 
-* **Onde:** VPS. FisioClinic conferido antes e depois.
+* **Onde:** VPS, em `~/bendito-infra`, e seu computador para o certificado. Outro sistema conferido antes e depois de cada subpasso.
+
+**4.1. Linha de base**, só leitura, para comparar depois:
+
+```bash
+free -m
+sudo docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.MemPerc}}\t{{.CPUPerc}}'
+sudo docker network ls --format '{{.Name}}'                # nenhuma bendito_*
+sudo ssh-keygen -lf ~deploy/.ssh/authorized_keys           # as chaves que já existem; anote quantas são
+```
+
+**4.2. Rede de borda:**
+
+```bash
+cd ~/bendito-infra && sudo vps/rede.sh
+```
+
+* **Esperado:** `Rede bendito_borda criada.`, `O caddy entrou na rede bendito_borda, sem recriar.`, `Rede: bridge internal=false` e `bendito_borda` na lista de redes do `caddy`. Sem queda: o contêiner segue o mesmo. Rodar de novo não muda nada.
+* **Volta:** `sudo vps/rede.sh --desfazer` (recusa se a `bendito-api` ainda estiver na rede).
+
+**4.3. Site no Caddy**, depois da dependência do item 2:
+
+```bash
+cd ~/bendito-infra && sudo vps/caddy.sh
+```
+
+* **Esperado:** `Site do Bendito Fogão gravado em /opt/caddy-sites/bendito.caddy e Caddy recarregado.` Se o Caddy recusar a configuração, o roteiro devolve o arquivo anterior e o Caddy segue como estava (código 1); sem a pasta, nada é feito (código 2).
+* **Volta:** `sudo vps/caddy.sh --desfazer`.
+
+**4.4. Certificado**, do seu computador:
+
+```bash
+vps/provas.sh --de-fora 91-90-80-167.sslip.io
+```
+
+* **Esperado:** `ok` em `http responde 308` e `http leva a https://91-90-80-167.sslip.io/api/v1/marca`; `https responde sem erro de certificado (502)`, porque a API ainda não existe; o certificado com `DNS:91-90-80-167.sslip.io` e emissor Let's Encrypt ou ZeroSSL; 22, 80 e 443 abertas e 5432 e 8080 fechadas. Fecha com `PROVAS OK`.
+* Se o certificado ainda não saiu, na VPS: `sudo docker logs caddy --since 15m 2>&1 | grep -i sslip | tail -20`. Por limite do Let's Encrypt, o Caddy tenta o ZeroSSL sozinho.
+* **Volta:** só leitura; se falhar, volte o 4.3.
+
+## 5. Espaço do Bendito na VPS: instalar, conferir, .env e banco (T057)
+
+* **Onde:** VPS. Outro sistema conferido antes e depois.
 * **Comandos**, na ordem (detalhes em [`producao/README.md`](../producao/README.md), "Montagem", passos 2 a 5):
 
   ```bash
@@ -99,28 +126,75 @@ Este roteiro só aponta para o que já está escrito em outro lugar:
 
 * **Esperado:**
   * `instalar.sh`: `Instalado. Arquivos preservados: <lista>.`
-  * `conferencias.env`: `CONFERIR_API=https://91-90-80-167.sslip.io/api/v1/marca` e, em `CONFERIR_OUTRO_SISTEMA`, a lista do passo 6 do runbook (tela e saúde da API do FisioClinic, produção e homologação).
+  * `conferencias.env`: `CONFERIR_API=https://91-90-80-167.sslip.io/api/v1/marca` e, em `CONFERIR_OUTRO_SISTEMA`, os endereços públicos do outro sistema da VPS (o modelo já traz a lista recomendada). Daqui em diante, `vps/conferir-outro-sistema.sh` na VPS lê esta lista.
   * `gravar-env.sh`: pede sem eco a senha do banco (duas vezes) e o resumo BCrypt da conta inicial, colados do cofre, e mostra `Gravado /opt/bendito/prod/.env (600) com: <nomes>.` O resumo sai de `htpasswd -nBC 12 ""`, digitando a senha quando pedida e tirando o `:` do começo (`variaveis.md`).
   * Banco: `bendito-banco` em pé (`sudo docker ps --filter name=bendito-banco`), sem porta publicada.
-  * Donos e modos: passo 9 do runbook, com `ok: deploy não escreve no publicar.sh` e `ok: deploy não escreve em bin/`.
+* **Donos e modos**, conferidos contra a tabela "Pastas na VPS" de [`producao/README.md`](../producao/README.md):
+
+  ```bash
+  sudo stat -c '%a %U %G %n' /opt/bendito /opt/bendito/prod /opt/bendito/bin /opt/bendito/copia /opt/bendito/bin/* \
+    /opt/bendito/prod/compose.yaml /opt/bendito/prod/producao.env.example /opt/bendito/prod/conferencias.env \
+    /opt/bendito/copia/chave-publica.age.txt /opt/bendito/prod/.env /opt/bendito/prod/imagem.env /opt/bendito/prod/.trava \
+    /opt/bendito/copias-locais
+  sudo -u deploy test -w /opt/bendito/bin/publicar.sh && echo 'ERRO: deploy escreve no publicar.sh' || echo 'ok: deploy não escreve no publicar.sh'
+  sudo -u deploy test -w /opt/bendito/bin && echo 'ERRO: deploy escreve em bin/' || echo 'ok: deploy não escreve em bin/'
+  ```
+
 * **Volta:**
   * `instalar.sh` e donos: rodar `instalar.sh` de novo, que corrige donos e modos e não apaga nada.
   * `.env`: rodar `gravar-env.sh` de novo, que regrava o arquivo inteiro.
   * Banco, ainda vazio: `sudo docker compose -p bendito-prod --env-file /opt/bendito/prod/imagem.env -f /opt/bendito/prod/compose.yaml down`. Se a senha do banco tiver mudado depois da primeira subida, só com o banco vazio: o mesmo comando com `down -v`, que apaga o volume `bendito_prod_banco`.
 
-## 6. Chave de publicação na conta deploy (T049 e T054, passos 7, 8 e 10 do runbook)
+## 6. Chave de publicação na conta deploy (T049 e T054)
 
-* **Onde:** VPS (passo 7 e a impressão digital do servidor no passo 8) e seu computador (`known_hosts` do passo 8 e provas do passo 10). FisioClinic conferido antes e depois. Mantenha a sessão atual da VPS aberta enquanto mexe no `authorized_keys`.
+* **Onde:** VPS (6.1 e a impressão digital do 6.2) e seu computador (o resto). Outro sistema conferido antes e depois. Mantenha uma sessão da VPS aberta enquanto mexe no `authorized_keys`.
 
-| Subpasso | Passo do runbook | O que faz | Esperado |
-|---|---|---|---|
-| 6.1 | 7 | Guarda uma cópia do `authorized_keys` do `deploy` e acrescenta a linha `command="/opt/bendito/bin/publicar.sh",restrict ... bendito-publicacao` | `diff` mostra só a linha nova; 3 chaves, a nova com `<impressão digital da chave> bendito-publicacao`; `600 deploy deploy` |
-| 6.2 | 8 | Impressão digital da chave do servidor na VPS e `ssh-keyscan` na sua máquina, gravando `~/bendito-known-hosts` | As duas impressões digitais iguais |
-| 6.3 | 10 | Provas da chave, da sua máquina, com `~/bendito-publicacao` | `Informe a imagem pelo resumo sha256.` e código 2 no `ls`; código 2 na forma do `deploy-gate`; sem terminal e código 2 no `ssh -t` |
-| 6.4 | | Item 7 inteiro (environment e segredos no GitHub) | `VPS_CHAVE_PUBLICACAO` cadastrado |
-| 6.5 | 10 | Só DEPOIS do 7.2: `shred -u ~/bendito-publicacao` | A privada fica só no cofre e no GitHub |
+**6.1. A linha da chave** (`vps/authorized_keys.bendito`), na VPS:
 
-* **Volta:** a do passo 7 do runbook (`sed` que tira a linha ` bendito-publicacao` e `stat` com `600 deploy deploy`). Depois do 6.5, uma chave nova exige gerar outro par e refazer 6.1 a 6.5 e o segredo do item 7.2.
+```bash
+cd ~/bendito-infra
+sudo grep -c ' bendito-publicacao$' ~deploy/.ssh/authorized_keys                 # 0: ainda não está lá
+sudo cp -a ~deploy/.ssh/authorized_keys ~deploy/.ssh/authorized_keys.antes-bendito
+sudo tee -a ~deploy/.ssh/authorized_keys < vps/authorized_keys.bendito > /dev/null
+sudo diff ~deploy/.ssh/authorized_keys.antes-bendito ~deploy/.ssh/authorized_keys  # só a linha nova
+sudo ssh-keygen -lf ~deploy/.ssh/authorized_keys      # uma chave a mais que no 4.1: <impressão digital da chave> bendito-publicacao
+sudo stat -c '%a %U %G %n' ~deploy/.ssh/authorized_keys                            # 600 deploy deploy
+```
+
+* **Volta:** `sudo sed -i '/ bendito-publicacao$/d' ~deploy/.ssh/authorized_keys` e conferir `600 deploy deploy` com o `stat`.
+
+**6.2. `known_hosts`.** Na VPS, a impressão digital do servidor (pública, sem segredo):
+
+```bash
+ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+```
+
+No seu computador:
+
+```bash
+ssh-keyscan -t ed25519 91.90.80.167 2>/dev/null | tee ~/bendito-known-hosts | ssh-keygen -lf -
+```
+
+* **Esperado:** as duas impressões digitais iguais. Se forem diferentes, pare: não cadastre o `known_hosts`.
+
+**6.3. Provas da chave**, do seu computador, com a privada que você tem:
+
+```bash
+ssh -i ~/bendito-publicacao -o IdentitiesOnly=yes deploy@91.90.80.167 ls; echo "código $?"
+# Informe a imagem pelo resumo sha256.   código 2
+ssh -i ~/bendito-publicacao -o IdentitiesOnly=yes deploy@91.90.80.167 "publicar ghcr.io/outro/imagem:latest"; echo "código $?"
+# Informe a imagem pelo resumo sha256.   código 2
+ssh -t -i ~/bendito-publicacao -o IdentitiesOnly=yes deploy@91.90.80.167; echo "código $?"
+# sem terminal (PTY recusado) e código 2
+```
+
+* **Esperado:** a chave só chega ao `publicar.sh`, que recusa qualquer pedido fora da forma `publicar <imagem>@sha256:<resumo>`, sem terminal. A próxima publicação do outro sistema da VPS confirma que as chaves dele seguem iguais.
+
+**6.4.** O item 7 inteiro (environment e segredos no GitHub).
+
+**6.5. Só DEPOIS do 7.2:** `shred -u ~/bendito-publicacao`. A privada fica só no cofre e no GitHub.
+
+* **Volta (item inteiro):** a do 6.1. Depois do 6.5, uma chave nova exige gerar outro par, trocar `vps/authorized_keys.bendito` por pedido de merge e refazer 6.1 a 6.5 e o segredo do item 7.2.
 
 ## 7. GitHub: environment producao e segredos (T050, T053, T054 e T055)
 
@@ -145,7 +219,7 @@ Este roteiro só aponta para o que já está escrito em outro lugar:
 R=ramons02/bendito-delivary-api
 gh secret set VPS_CHAVE_PUBLICACAO --env producao -R $R < ~/bendito-publicacao
 gh secret set VPS_KNOWN_HOSTS --env producao -R $R < ~/bendito-known-hosts
-gh secret set VPS_HOST --env producao -R $R          # pede o valor: o endereço da VPS do passo 8 do runbook
+gh secret set VPS_HOST --env producao -R $R          # pede o valor: o endereço da VPS (o mesmo do 6.2)
 gh secret list --env producao -R $R
 ```
 
@@ -172,9 +246,9 @@ gh secret list --env producao -R $R
 * **Esperado:** os três nomes listados.
 * **Volta (item inteiro):** `gh secret delete <NOME> --env producao -R $R` para cada segredo; `gh api -X DELETE repos/$R/environments/producao` apaga o environment; o token do Vercel é revogado em Account Settings, Tokens.
 
-## 8. Promover a API: publica sozinha (T058, passo 14 do runbook)
+## 8. Promover a API: publica sozinha (T058)
 
-* **Onde:** GitHub. FisioClinic conferido antes e depois.
+* **Onde:** GitHub. Outro sistema conferido antes e depois.
 * **Comando:**
 
   ```bash
@@ -212,18 +286,21 @@ gh secret list --env producao -R $R
 * **Esperado:** resumo da execução com `Ambiente: producao`, `Projeto: bendito-fogao` e o commit; https://bendito-fogao.vercel.app abre com HTTPS (cenário 1). Se o Vercel der outro endereço, pare: trocam `CORS_ORIGENS`, os atalhos do balcão e a documentação.
 * **Volta:** reverter o pedido na `main` do app (publica a tela anterior) ou, no Vercel, Deployments, a publicação anterior, Promote to Production. Reserva manual: `node scripts/publicar-tela.js producao` no app, com a `main` e a árvore limpa.
 
-## 10. Provas de isolamento e de recursos (T060, passos 11 a 13 do runbook)
+## 10. Provas de isolamento e de recursos (T060)
 
-* **Onde:** VPS (passos 11 e 12) e seu computador (passo 13 e cenários).
+* **Onde:** VPS e seu computador. Só leitura.
+* **Comandos:**
 
-| Passo do runbook | O que prova | Esperado |
-|---|---|---|
-| 11 | Isolamento das redes `bendito_borda` e `bendito_interna` | Na borda só `caddy` e `bendito-api`; `internal=true` na interna; nenhum nome do FisioClinic resolve; `banco_prod` inalcançável pelo IP |
-| 12 | Recursos e limites depois da montagem | `bendito-api` com 1 GB e 1 CPU, `bendito-banco` com 512 MB e 0,5 CPU, sem portas; uso total abaixo de 50% da RAM |
-| 13 | Portas de fora, IPv4 e IPv6 (`scripts/verificar-portas.sh ... --fase2`) | Só 22, 80 e 443 abertas; 5432 e 8080 fechadas |
+  ```bash
+  cd ~/bendito-infra && sudo vps/provas.sh --na-vps                                  # na VPS
+  vps/provas.sh --de-fora 91-90-80-167.sslip.io <IPv6 da VPS>                         # no seu computador
+  vps/conferir-outro-sistema.sh
+  ```
 
+* **Esperado (`--na-vps`):** na `bendito_borda` só `caddy` e `bendito-api`; `bendito_interna` com `internal=true` e só `bendito-banco` e `bendito-api`; um contêiner descartável na borda não resolve pelo nome nenhum outro contêiner da VPS nem alcança o IP deles nas portas 80, 443, 5432 e 8080, e alcança o `caddy`; `bendito-api` com 1 GB e 1 CPU e `bendito-banco` com 512 MB e 0,5 CPU, sem portas publicadas; memória usada da VPS abaixo de 50%. Fecha com `PROVAS OK`.
+* **Esperado (`--de-fora`):** o mesmo do 4.4, agora com `200` em `https://91-90-80-167.sslip.io/api/v1/marca` e as portas conferidas também no IPv6. Fecha com `PROVAS OK`.
 * Em seguida, os cenários 2, 3, 4 e 6 do guia rápido.
-* **Volta:** estas provas só leem. Se uma falhar, pare e trate pela esteira de quem é dono da parte (o `Infra_vps` para rede, Caddy e portas; este repositório para a composição).
+* **Volta:** estas provas só leem. Se uma falhar, pare e corrija a parte certa: rede e Caddy pelo item 4, composição por `producao/`.
 
 ## 11. Antes de 27/12: cópia, restauração, ensaio e volta provocada (T061 a T064)
 
@@ -234,7 +311,7 @@ gh secret list --env producao -R $R
 | 11.1 | 7 | Seu computador | `BENDITO_VPS_SSH=<conta>@<endereço da VPS> producao/baixar-copia.sh <pasta>` | `Cópia baixada: bendito-prod-<data> (<bytes> bytes).` e os dois `.age` com `600` |
 | 11.2 | 8 | Seu computador, com Docker | `producao/restaurar-teste.sh <pasta>/bendito-prod-<data>.dump.age <pasta>/bendito-prod-<data>.conferencia.age`, colando a chave `age` do cofre | `Restauração conferida: igual.` e o tempo |
 | 11.3 | 15 | VPS e GitHub | `CONFERIR_API` apontado para `/api/v1/inexistente` em `conferencias.env`, e `gh run rerun <id da última execução verde> --job <id do job publicacao> -R ramons02/bendito-delivary-api` | Job vermelho com `A versão nova não respondeu. A anterior voltou.`; `IMAGEM_ATUAL` igual à anterior; cópia local nova |
-| 11.4 | 15 | VPS e GitHub | Devolver o `CONFERIR_API` certo e repetir o job | Verde, `Publicado: ...`; FisioClinic responde |
+| 11.4 | 15 | VPS e GitHub | Devolver o `CONFERIR_API` certo, repetir o job e rodar `vps/conferir-outro-sistema.sh` | Verde, `Publicado: ...`; `OUTRO SISTEMA OK` |
 | 11.5 | 9 | VPS | `sudo ls -l /opt/bendito/copias-locais/` depois de quatro publicações | 3 cópias, `600`, dono `deploy` |
 | 11.6 | 10 | Seu computador e VPS | `producao/copiar-homologacao.sh <pasta do ensaio>`, levar os dois arquivos para a VPS, `restaurar-teste.sh --arquivo-local homologacao.dump homologacao-conferencia.txt`, depois `restaurar-producao.sh --esvaziar` e repetir o job `publicacao` | `Restauração conferida: igual.` com o tempo anotado; `Banco da produção esvaziado. API parada.`; API de volta com a conta inicial |
 | 11.7 | | Cliente | Confirmar 27/12/2026 fora do horário de vendas e a reserva de 03/01/2027; pedir o CSV dos fechamentos (HU-011) | Portões P1 a P8 do roteiro da troca verdes |
@@ -269,3 +346,7 @@ gh secret list --env producao -R $R
 * Cópias sob demanda e antes de cada mudança de infraestrutura na VPS (item 11.1), com a restauração de teste depois (item 11.2).
 * Busca de segredos nos quatro repositórios e no registro dos fluxos (cenário 13).
 * Daí em diante, toda promoção para a `main` publica sozinha, sempre a API primeiro (cenário 14).
+
+## Retirar o Bendito da VPS
+
+Só por decisão do responsável e depois de uma cópia de segurança (item 11.1), na ordem: parar a composição (`sudo docker compose -p bendito-prod --env-file /opt/bendito/prod/imagem.env -f /opt/bendito/prod/compose.yaml down`, sem `-v`); a volta do 6.1; `sudo vps/caddy.sh --desfazer`; `sudo vps/rede.sh --desfazer`. Os dados (`/opt/bendito` e o volume `bendito_prod_banco`) ficam até uma decisão à parte.
