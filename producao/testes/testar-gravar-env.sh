@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Teste do gravar-env.sh (spec 025, T025), com valores FALSOS e uma raiz temporária no lugar de /opt/bendito.
+# shellcheck disable=SC2016  # $ literais de propósito
 set -uo pipefail
 AQUI=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=producao/testes/apoio/falsos.sh

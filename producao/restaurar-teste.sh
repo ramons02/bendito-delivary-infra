@@ -53,6 +53,7 @@ IMAGEM=${BENDITO_IMAGEM_POSTGRES:-$(imagem_postgres)}
 
 TMP=$(mktemp -d -p "${BENDITO_TMP:-/dev/shm}" bendito-restauro.XXXXXX)
 chmod 700 "$TMP"
+# shellcheck disable=SC2329  # chamada pelo trap
 limpar() {
   docker rm -f "$NOME" > /dev/null 2>&1 || true
   docker network rm "$NOME" > /dev/null 2>&1 || true

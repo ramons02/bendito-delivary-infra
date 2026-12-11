@@ -33,6 +33,7 @@ nao_chegou() {
 read -rsp "Senha do sudo na VPS (não aparece; Enter vazio se não pedir): " senha || true
 echo >&2
 
+# shellcheck disable=SC2029  # o comando remoto é fixo e vai inteiro para a VPS de propósito
 if ! printf '%s\n' "$senha" | ssh "$BENDITO_VPS_SSH" "$COMANDO_REMOTO" > "$TMP/copia.tar"; then
   nao_chegou
 fi

@@ -8,8 +8,8 @@
 
 BENDITO_RAIZ=${BENDITO_RAIZ:-/opt/bendito}
 PROD="$BENDITO_RAIZ/prod"
-BANCO_NOME=bendito_fogao
-BANCO_DONO=bendito
+# shellcheck disable=SC2034  # usadas pelos roteiros que leem este arquivo
+BANCO_NOME=bendito_fogao BANCO_DONO=bendito
 
 # Forma única de chamar a composição bendito-prod.
 compor() {
