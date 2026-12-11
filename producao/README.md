@@ -9,7 +9,7 @@ Guia da produção (spec 025). A produção sai da `main`: a tela no Vercel e a 
 | Tela | Vercel, projeto `bendito-fogao`, publicado da `main` pelo fluxo do `bendito-delivary-app` | https://bendito-fogao.vercel.app |
 | Repasse | `vercel.producao.json` do app: `/api/:path*` vai para o endereço interno da API | mesmo domínio da tela |
 | Endereço interno da API | Caddy da VPS (bloco próprio, fora do domínio do FisioClinic), HTTPS com certificado próprio | https://91-90-80-167.sslip.io |
-| API | Composição `bendito-prod`, serviço `bendito-api`, imagem `ghcr.io/ramons02/bendito-delivary-api@sha256:...` | só pela rede `bendito_borda`, ligada ao Caddy |
+| API | Composição `bendito-prod`, serviço `bendito-api`, imagem `ghcr.io/ramons02/bendito-delivary-api@sha256:...` | só pela rede externa `sites_hospedados`, do Infra_vps, onde está o Caddy; o banco nunca entra nela |
 | Banco | Composição `bendito-prod`, serviço `bendito-banco`, PostgreSQL 17, volume `bendito_prod_banco` | só pela rede `bendito_interna`, sem saída e sem porta |
 | Cópia de segurança | Manual, sob demanda, cifrada com `age` e baixada para a máquina do responsável | sem serviço pago |
 
@@ -19,21 +19,14 @@ O navegador fala só com o domínio do Vercel; o cookie `bf_sessao` (`SameSite=S
 
 | Repositório | O que guarda |
 |---|---|
-| `Infra_vps` (esteira de lá) | O que é comum à VPS: Caddy e o bloco do endereço interno, firewall, usuário `deploy`, a chave pública da publicação no `authorized_keys` do `deploy`, a rede `bendito_borda` ligada ao Caddy e o SSH alcançável pelos executores do GitHub Actions |
+| `Infra_vps` (esteira de lá) | O que é comum à VPS: Caddy, a pasta `/opt/caddy-sites` que ele importa e o roteiro `recarregar-caddy.sh` (!156), a rede genérica `sites_hospedados` com o Caddy nela (decisão D4), firewall, usuário `deploy` e o SSH alcançável pelos executores do GitHub Actions |
 | `bendito-delivary-infra` (este) | Tudo o que é só do Bendito Fogão na VPS, nesta pasta, copiado para `/opt/bendito/` pelo `instalar.sh` |
 | `bendito-delivary-api` | O fluxo `publicar-producao.yml`, que testa, publica a imagem no `ghcr.io` e chama o `publicar.sh` |
 | `bendito-delivary-app` | O fluxo `publicar-producao.yml` da tela e o `scripts/publicar-tela.js` de reserva |
 
-Para a esteira do `Infra_vps`, o bloco do Caddy é este, igual ao do `plataforma/proxy/Caddyfile` de lá (o redirecionamento de `http` para `https` é o padrão do Caddy; o trecho `seguranca`, definido no topo daquele Caddyfile, acrescenta `Strict-Transport-Security` e `X-Content-Type-Options` e tira o cabeçalho `Server`):
+O site do endereço interno no Caddy é o `vps/caddy/bendito.caddy`, gravado em `/opt/caddy-sites/` pelo `vps/caddy.sh`, que recarrega pelo roteiro do Infra_vps. Ele traz os próprios cabeçalhos de segurança, sem depender de trecho do Caddyfile comum.
 
-```
-91-90-80-167.sslip.io {
-    import seguranca
-    reverse_proxy bendito-api:8080
-}
-```
-
-E a linha da chave da publicação no `authorized_keys` do `deploy`:
+A linha da chave da publicação no `authorized_keys` do `deploy` tem esta forma e sai do `vps/linha-authorized-keys.sh`, no computador do responsável (nenhuma chave fica neste repositório, que é público):
 
 ```
 command="/opt/bendito/bin/publicar.sh",restrict ssh-ed25519 AAAA... bendito-publicacao
@@ -52,17 +45,17 @@ A conta `deploy` precisa usar o Docker da VPS, como já usa para o FisioClinic.
 | `/opt/bendito/prod/imagem.env` | `IMAGEM_ATUAL` e `IMAGEM_ANTERIOR`, por resumo | `deploy`, `644` |
 | `/opt/bendito/prod/.trava` | Trava do `publicar.sh` | `deploy`, `644` |
 | `/opt/bendito/bin/` | Roteiros e `conferir-contagens.sql` | `root`, `755` |
-| `/opt/bendito/copia/chave-publica.age.txt` | Chave pública `age` da produção | `root`, `644` |
+| `/opt/bendito/copia/chave-publica.age.txt` | Chave pública `age` da produção, entregue por `instalar.sh --chave-publica` (fora do repositório) | `root`, `644` |
 | `/opt/bendito/copias-locais/` | As 3 cópias locais mais recentes de antes da publicação, sem cifra | `deploy`, `700` na pasta e `600` nos arquivos |
 
 Toda chamada à composição usa a mesma forma: `docker compose -p bendito-prod --env-file /opt/bendito/prod/imagem.env -f /opt/bendito/prod/compose.yaml`. Assim `IMAGEM_ATUAL` vem do `imagem.env` e o `.env` com os segredos entra só nos contêineres. A função `compor` do `comum.sh` faz isso nos roteiros.
 
 ## Montagem
 
-Pela ordem, depois da esteira do `Infra_vps` (bloco do Caddy, rede `bendito_borda`, chave da publicação):
+Pela ordem, depois da esteira do `Infra_vps` (pasta `/opt/caddy-sites`, rede `sites_hospedados` e Caddy recriado nela; detalhes no item 2 de [`vps/README.md`](../vps/README.md)):
 
-1. Promover a `dev` para a `main` deste repositório e baixar a `main` na VPS.
-2. `sudo producao/instalar.sh`: copia tudo para `/opt/bendito/`, com os donos e as permissões acima. Cria `conferencias.env` e `imagem.env` só se não existirem; nunca sobrescreve `.env`, `conferencias.env` nem `imagem.env`, e nunca apaga as cópias locais. Mostra `Instalado. Arquivos preservados: <lista>.`. Pode ser rodado de novo a cada mudança desta pasta.
+1. Promover a `dev` para a `main` deste repositório e baixar a `main` na VPS, levando junto a chave pública `age`, gerada no computador do responsável com `age-keygen -y ~/bendito-copia.key > /tmp/chave-publica.age.txt` (item 3 de [`vps/README.md`](../vps/README.md)).
+2. `sudo producao/instalar.sh --chave-publica <arquivo>`: copia tudo para `/opt/bendito/`, com os donos e as permissões acima. Cria `conferencias.env` e `imagem.env` só se não existirem; nunca sobrescreve `.env`, `conferencias.env` nem `imagem.env`, e nunca apaga as cópias locais. Mostra `Instalado. Arquivos preservados: <lista>.`. Recusa, sem instalar nada, uma chave que não seja uma única linha começando com `age1`; sem a opção, mantém a chave que já está na VPS ou, se não houver, avisa. Pode ser rodado de novo a cada mudança desta pasta.
 3. Conferir `/opt/bendito/prod/conferencias.env`: `CONFERIR_API` e a lista de endereços do outro sistema.
 4. `sudo /opt/bendito/bin/gravar-env.sh`: pede sem eco a senha do banco (duas vezes) e o resumo BCrypt da senha da conta inicial, recusa resumo fora do formato (`O resumo precisa ser BCrypt, com 60 caracteres.`) e grava o `.env` com `600`, mostrando só os nomes. Os valores ficam no cofre do responsável, na pasta do Bendito Fogão, diferentes dos da homologação.
 5. Subir só o banco: `sudo docker compose -p bendito-prod --env-file /opt/bendito/prod/imagem.env -f /opt/bendito/prod/compose.yaml up -d bendito-banco`. A VPS fica pronta para a primeira publicação.
