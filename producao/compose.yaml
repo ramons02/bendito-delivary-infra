@@ -5,8 +5,9 @@
 # Assim IMAGEM_ATUAL vem do imagem.env e o .env com os segredos não é lido para interpolação: ele só entra nos
 # contêineres pelo env_file.
 #
-# Nenhum serviço publica porta. A API fala com o Caddy (administrado pelo Infra_vps) pela rede externa bendito_borda,
-# criada pelo responsável e ligada só ao Caddy e à API. O banco fica só na rede bendito_interna, sem saída.
+# Nenhum serviço publica porta. A API fala com o Caddy (administrado pelo Infra_vps) pela rede externa sites_hospedados,
+# genérica, criada uma vez no lado do Infra_vps, onde o Caddy sempre está (decisão D4). Cada sistema hospedado liga a ela
+# só a API, nunca o banco. O banco fica só na rede bendito_interna, sem saída.
 #
 # Sem publicação ainda (imagem.env com IMAGEM_ATUAL vazia), a imagem da API cai no nome reservado abaixo, que não existe:
 # serve só para a composição ser válida e o bendito-banco poder subir sozinho antes da primeira publicação.
@@ -22,7 +23,7 @@ services:
       bendito-banco:
         condition: service_healthy
     networks:
-      - bendito_borda
+      - sites_hospedados
       - bendito_interna
     mem_limit: 1g
     cpus: 1.0
@@ -53,8 +54,8 @@ services:
       options: { max-size: "10m", max-file: "3" }
 
 networks:
-  bendito_borda:
-    name: bendito_borda
+  sites_hospedados:
+    name: sites_hospedados
     external: true
   bendito_interna:
     name: bendito_interna

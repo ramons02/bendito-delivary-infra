@@ -2,9 +2,11 @@
 # Provas da produção do Bendito Fogão na VPS (spec 025). Somente leitura: não muda nada.
 #
 # Uso:  sudo vps/provas.sh --na-vps
-#           na VPS: a rede bendito_borda tem só o Caddy e a bendito-api; a bendito_interna é internal e tem só o banco e
-#           a API; da borda, nenhum outro contêiner da VPS resolve pelo nome nem responde pelo IP; limites de memória e
-#           de processador, sem portas publicadas; uso de memória da VPS abaixo de 50%.
+#           na VPS: a rede sites_hospedados (genérica, do Infra_vps, decisão D4) tem o Caddy e, do Bendito, só a
+#           bendito-api, nunca o banco; o bendito-banco está só na bendito_interna, que é internal e tem só o banco e a
+#           API; da sites_hospedados, nenhum contêiner da VPS fora dela resolve pelo nome nem responde pelo IP; limites
+#           de memória e de processador, sem portas publicadas; uso de memória da VPS abaixo de 50%.
+#           Os outros sistemas hospedados ligam a API deles à mesma rede, por desenho: aparecem como "aviso:", não erro.
 #       vps/provas.sh --de-fora <nome> [<endereço>...]
 #           na máquina do responsável: http leva a https com 308; certificado do nome, emitido por Let's Encrypt ou
 #           ZeroSSL; portas 22, 80 e 443 abertas e 5432 e 8080 fechadas, no nome e em cada endereço a mais (o IPv6).
@@ -29,27 +31,39 @@ so_tem() {  # <lista> <permitidos...>: cada item da lista está entre os permiti
 }
 porta_fechada() { ! nc -zw3 "$1" "$2"; }
 tem() { case " $1 " in *" $2 "*) return 0 ;; *) return 1 ;; esac; }
+nao_tem() { ! tem "$1" "$2"; }
 
 na_vps() {
-  local borda interna internal outros nome ips="" saida
-  borda=$(docker network inspect bendito_borda --format '{{range .Containers}}{{.Name}} {{end}}' 2>/dev/null)
-  prova "bendito_borda tem o caddy" tem "$borda" caddy
-  prova "bendito_borda só com caddy e bendito-api ($borda)" so_tem "$borda" caddy bendito-api
+  local sites bendito_nos_sites redes_banco interna internal hospedados outros nome ips="" saida
+  sites=$(docker network inspect sites_hospedados --format '{{range .Containers}}{{.Name}} {{end}}' 2>/dev/null)
+  prova "sites_hospedados tem o caddy" tem "$sites" caddy
+  prova "sites_hospedados tem a bendito-api" tem "$sites" bendito-api
+  bendito_nos_sites=$(tr ' ' '\n' <<<"$sites" | grep -x 'bendito-.*' | tr '\n' ' ')
+  prova "do Bendito, só a bendito-api na sites_hospedados ($bendito_nos_sites)" so_tem "$bendito_nos_sites" bendito-api
+  prova "bendito-banco fora da sites_hospedados" nao_tem "$sites" bendito-banco
+  redes_banco=$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' bendito-banco 2>/dev/null)
+  prova "bendito-banco só na bendito_interna (${redes_banco% })" test "${redes_banco% }" = bendito_interna
   internal=$(docker network inspect bendito_interna --format '{{.Internal}}' 2>/dev/null)
   interna=$(docker network inspect bendito_interna --format '{{range .Containers}}{{.Name}} {{end}}' 2>/dev/null)
   prova "bendito_interna é internal" test "$internal" = true
   prova "bendito_interna só com bendito-banco e bendito-api ($interna)" so_tem "$interna" bendito-banco bendito-api
 
+  hospedados=$(tr ' ' '\n' <<<"$sites" | grep -v -x -e caddy -e 'bendito-.*' -e '' | tr '\n' ' ')
+  [ -z "$hospedados" ] || echo "aviso: também na sites_hospedados, por desenho (API de outro sistema hospedado): ${hospedados% }"
   outros=$(docker ps --format '{{.Names}}' | grep -v -x -e caddy -e 'bendito-.*' | tr '\n' ' ')
+  for nome in $hospedados; do
+    outros=$(tr ' ' '\n' <<<"$outros" | grep -v -x -e "$nome" -e '' | tr '\n' ' ')
+  done
   for nome in $outros; do
     ips+="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$nome") "
   done
-  # Um contêiner descartável na borda tenta achar os outros pelo nome e pelo IP.
-  saida=$(docker run --rm --network bendito_borda --memory 64m -e NOMES="$outros" -e IPS="$ips" busybox:1.37 sh -c '
+  # Um contêiner descartável na sites_hospedados tenta achar os de fora dela pelo nome e pelo IP.
+  saida=$(docker run --rm --network sites_hospedados --memory 64m -e NOMES="$outros" -e IPS="$ips" busybox:1.37 sh -c '
     for n in $NOMES; do nslookup "$n" > /dev/null 2>&1 && echo "ERRO: resolve $n" || echo "ok:   não resolve $n"; done
     for i in $IPS; do for p in 80 443 5432 8080; do
       nc -zw2 "$i" "$p" && echo "ERRO: alcança $i:$p" || echo "ok:   não alcança $i:$p"; done; done
-    nc -zw3 caddy 443 && echo "ok:   o caddy responde na borda" || echo "ERRO: o caddy não responde na borda"')
+    nc -zw3 caddy 443 && echo "ok:   o caddy responde na sites_hospedados" || echo "ERRO: o caddy não responde na sites_hospedados"
+    nslookup bendito-banco > /dev/null 2>&1 && echo "ERRO: resolve bendito-banco" || echo "ok:   não resolve bendito-banco"')
   printf '%s\n' "$saida"
   ERROS=$((ERROS + $(grep -c '^ERRO:' <<<"$saida")))
 
