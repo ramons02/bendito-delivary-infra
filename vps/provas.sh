@@ -27,6 +27,7 @@ so_tem() {  # <lista> <permitidos...>: cada item da lista está entre os permiti
     case " $* " in *" $item "*) ;; *) return 1 ;; esac
   done
 }
+porta_fechada() { ! nc -zw3 "$1" "$2"; }
 tem() { case " $1 " in *" $2 "*) return 0 ;; *) return 1 ;; esac; }
 
 na_vps() {
@@ -82,7 +83,7 @@ de_fora() {
       prova "porta $porta aberta em $endereco" nc -zw3 "$endereco" "$porta"
     done
     for porta in 5432 8080; do
-      prova "porta $porta fechada em $endereco" bash -c '! nc -zw3 "$1" "$2"' _ "$endereco" "$porta"
+      prova "porta $porta fechada em $endereco" porta_fechada "$endereco" "$porta"
     done
   done
 }
